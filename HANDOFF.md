@@ -26,6 +26,13 @@
    - `glossary.js`에 저장·배치·광고·운영(새 그룹) 용어 60개 추가(총 186개, 키·별칭 충돌 없음 확인).
    - 헤드리스 Chrome으로 모든 시나리오(lab5 s=1..5, lab6 A..F, lab7 P1..P5·빈도·어트리뷰션·IVT, lab8 s=1..5, 스키마 검사)와 문서 4개 렌더·용어 주석·HTML 태그 짝 확인 완료.
 
+10. (2026-12-23 추가) **외부 공개 배포**: GitHub에 소스 저장 + 무료 서비스로 배포, 검증된 기술·보안 중시, **점진적 진행**.
+   - 결정: 서버 실습은 전역 상태를 모든 방문자가 공유하고 CPU 소모 요청이 있어 공개 서버로 부적합 → **실습을 브라우저 안에서 실행하는 완전 정적 사이트**로 전환, **GitHub Pages**(Actions 배포)로 호스팅. 외부 CDN/라이브러리 사용 안 함. 로컬 `node server.js`는 개발용으로 유지.
+   - 저장소: https://github.com/harry-cong/de-learning (public, 기본 브랜치 main) · 사이트: https://harry-cong.github.io/de-learning/ (HTTPS 강제)
+   - 단계: 0 저장소(완료) → 1 문서 배포(완료) → 2a 실습 1~3 브라우저화 → 2b 실습 4~8 브라우저화(privacy의 crypto → Web Crypto) → 3 보안 강화(인라인 스크립트 분리 + `<meta>` CSP, innerHTML·`?s=` 점검, Referrer-Policy) → 4 CI 품질 게이트(링크 검사, 헤드리스 스모크, Dependabot).
+   - 배포 구조: `scripts/build-site.sh`가 `_site/` 조립(`/`=docs, 2단계부터 `/lab/`=실습). 워크플로 `.github/workflows/pages.yml`은 액션을 커밋 SHA로 고정, 기본 권한 contents:read, deploy 작업만 pages:write·id-token:write.
+   - 현재 공개 사이트의 실습 링크/상단 "실습 서비스" 버튼은 아직 `http://localhost:3000`을 가리킴(2단계에서 `/lab/`으로 교체).
+
 ## 3. 현재 산출물 구조
 ```
 de-learning/
@@ -93,4 +100,4 @@ cd lab && node server.js                       # http://localhost:3000
 ## 7. 작업 스타일 메모
 - 사용자는 계획(plan mode) 승인 흐름을 사용함. 큰 방향 변경 시 요구사항을 이 문서 2절에 추가할 것.
 - 기능을 바꾸면 **헤드리스 Chrome으로 직접 실행해 결과를 확인**한 뒤 보고. 확인하지 못한 것은 솔직히 구분해서 보고(예: 호버 동작).
-- 커밋 규칙: 이 디렉터리는 git 저장소가 아님. 커밋/푸시는 사용자가 요청할 때만.
+- 커밋 규칙: 2026-12-23부터 git 저장소(origin = GitHub harry-cong/de-learning). main 푸시 = 공개 사이트 배포이므로 검증 후 푸시. 단계별 계획 진행은 사용자 승인됨.
