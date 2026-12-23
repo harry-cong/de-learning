@@ -1,0 +1,96 @@
+# 작업 인수인계 문서 (HANDOFF)
+
+작성 시점: 2026-10-08 (최종 갱신 2026-12-12) · 위치: 저장소 루트(`de-learning/`)
+다른 모델/세션이 이어서 작업할 수 있도록 지금까지의 요구사항, 결정, 현황, 남은 일을 정리한다.
+
+## 1. 사용자와 목표
+- 사용자: 15년 이상 경력의 **백엔드 개발자**. 회사에서 **광고 플랫폼** 구축 중이며 데이터 엔지니어링 실무 기술/개념을 학습하려 함.
+- **답변/자료 원칙**: 백엔드 개발자가 이해하기 쉽게 **예시를 자세히** 들어 설명. 비유는 트랜잭션, 샤딩, 멱등성, 큐, binlog 등 백엔드 개념으로.
+- 사용자 환경: 저사양 Linux 머신(zsh). **Docker/무거운 툴 설치 금지**, 개념 습득과 사용 예시 중심의 간소화된 실습. 한국어로 응답.
+
+## 2. 사용자가 명시한 요구사항 (누적)
+1. 전체 학습 자료는 **HTML 형식**.
+2. 실습은 **별개의 웹서비스**로 만들어 **로컬에서 실행**.
+3. **시각화를 최대한 활용**(SVG 다이어그램 등).
+4. **주요 용어는 마우스 호버 시 설명** 표시.
+5. 모듈 내용을 **더 자세히 보강**하고, **주요 툴(서비스) 개념 설명** 추가.
+6. 작업 중 지시: node 설치(완료), 다른 에이전트로 모듈 1~3 검수(완료, 결과 반영).
+7. (2026-10-08 추가) **모듈 4~7 작업은 사용자 요청으로 일시 중단.** 대신 모듈 1~3에 "회원 개인정보와 광고 행태 데이터 분리" 구조·프로세스를 반영(완료).
+   - 사용자 전제: "광고용으로 쓰려면 개인정보와 결합되면 안 된다" → 자료에서는 "기본은 분리, 결합은 별도 명시적 동의 + 가명처리 구역을 통한 구간화 속성만 허용하는 예외 경로"로 정리하고, 법적 판단은 법무/CPO 확인 필요하다고 명시.
+
+8. (2026-10-14 추가) **GCP 환경 기준 수집·처리 아키텍처·서비스·기술 상세**를 추가 → `docs/gcp.html` 신규(17절: 오픈소스↔GCP 매핑, Hot/Warm/Cold 레퍼런스 아키텍처, 용량 산정, Cloud Run 수집기(Go), Pub/Sub 심화·gcloud 설정, Pub/Sub vs Managed Kafka, CDC/파일 수집, Dataflow(Beam Python 예시·트리거·update/drain), BigQuery ELT(DDL·멱등 정산 SQL)·Dataproc·Dataform, 저장소 비교·Bigtable row key, 서빙, Composer DAG, 개인정보 3구역 = 프로젝트+VPC SC+정책 태그, 모니터링 지표, 비용, 로드맵, 체크리스트·퀴즈 5). NAV·index 카드·tools.html 링크, glossary.js에 GCP 그룹 28개(총 126개) 추가. 수치·가격은 공식 문서 재확인 필요하다고 페이지에 명시.
+
+9. (2026-12-12 추가) **모듈 4~7 재개·작성 완료** (사용자 요청 "모듈 4 - 7 을 이어서 생성해줘").
+   - 문서: `docs/m4-storage.html`(13절), `m5-batch.html`(13절), `m6-ads.html`(11절), `m7-ops.html`(13절). 각 모듈 퀴즈 5개 + 실습 링크. NAV(`site.js`), 홈 카드(`index.html`, 모듈 3 뒤), m3 → m4 다음 링크 추가.
+   - 실습: 실습 5 `/lab5`(storage.js: 20만 행 × 16열, 행/컬럼/+dt 파티션/+정렬·통계 4방식 읽기량, 인코딩별 크기, 작은 파일. 시간은 ×5000 환산 + 파일당 20ms), 실습 6 `/lab6`(batch.js: 7일 클릭, append/overwrite/merge, 원자적 쓰기, dedup, rolling, 재시도·실패 주입, 백필, 실시간 vs 원장 대사), 실습 7 `/lab7`(ads.js: pacing 리포트 지연·in-flight 보정, 빈도 제한 atomic/async/local, 어트리뷰션 4모델·윈도우·리포트 시점·포스트백 dedup, IVT 규칙 정밀도/재현율), 실습 8 `/lab8`(quality.js: 시간 파티션 240개 요약 지표, 조용한 장애 6종 + 정상 프로모션, 규칙 7종, 계절성/고정 기준선, WAP, 클라이언트 측 Avro 스키마 호환성 검사기). API `/api/st/*`, `/api/b/*`, `/api/ad/*`, `/api/q/run`.
+   - `glossary.js`에 저장·배치·광고·운영(새 그룹) 용어 60개 추가(총 186개, 키·별칭 충돌 없음 확인).
+   - 헤드리스 Chrome으로 모든 시나리오(lab5 s=1..5, lab6 A..F, lab7 P1..P5·빈도·어트리뷰션·IVT, lab8 s=1..5, 스키마 검사)와 문서 4개 렌더·용어 주석·HTML 태그 짝 확인 완료.
+
+## 3. 현재 산출물 구조
+```
+de-learning/
+├─ README.md            실행/구성 요약
+├─ HANDOFF.md           (이 문서)
+├─ docs/                정적 학습 문서 (file://로 열림)
+│   ├─ index.html       홈: 애니메이션 파이프라인 SVG, 로드맵, 실습 실행법
+│   ├─ m1-event-model.html   모듈1 이벤트 모델링 (10절 + 퀴즈)
+│   ├─ m2-kafka.html         모듈2 수집 & Kafka (12절 + 퀴즈)
+│   ├─ m3-stream.html        모듈3 스트림 처리 (12절 + 퀴즈)
+│   ├─ tools.html            도구 사전 (Kafka, Debezium, Schema Registry, Flink, Spark, Kafka Streams,
+│   │                        S3/Parquet, Iceberg, ClickHouse, BigQuery 등, Trino, Redis, Airflow, dbt, 운영도구, 선택 가이드)
+│   ├─ glossary.html         용어집(검색, glossary.js에서 렌더)
+│   ├─ glossary.js           용어 DB: {k,g,a,t,d} 약 90개  ← 호버 설명의 단일 소스
+│   ├─ site.js               상단 내비 + 용어 자동 주석(호버 툴팁) + 실습 링크 처리
+│   └─ style.css             공통 스타일(라이트/다크, SVG 대비 규칙 포함)
+└─ lab/                 실습 웹서비스 (Node, 외부 의존성 0)
+    ├─ server.js        정적 서빙(+ /docs/*) + JSON API, 127.0.0.1 바인딩, PORT 환경변수
+    ├─ rng.js           시드 난수/해시
+    ├─ kafka.js         미니 Kafka(파티션, 컨슈머 그룹, eager/cooperative 리밸런스, 커밋, replay, 과금 원장+dedup)
+    ├─ stream.js        미니 스트림 프로세서(tumbling window, 워터마크, allowed lateness, side output, 체크포인트, 크래시 복구, upsert/append 싱크)
+    ├─ events.js        실습1: 퍼널 생성기, 독립집계 vs 조인 리포트, 중복/유실/차원복사
+    ├─ privacy.js / storage.js / batch.js / ads.js / quality.js   실습 4~8 모형
+    └─ public/  index.html, lab1~3.html, privacy.html, lab5~8.html, lab.css, lab.js
+```
+
+### 동작 방식 핵심
+- **용어 호버**: 본문 `<main data-gloss>` 안의 텍스트를 `site.js`가 `glossary.js`의 별칭(a)으로 매칭해 `<span class="term">`으로 감쌈. **h2 섹션마다 용어의 첫 등장만**. 제외 대상: pre/code/svg/a/h1~h3/label/.panel/.kpis/.legend/.log/.member/th/버튼류. 새 용어는 `glossary.js` 배열에 추가만 하면 됨.
+- **문서 → 실습 링크**: `<a class="lablink" data-lab="lab2">` 형태. site.js가 `http://localhost:3000/lab2`로 연결(`data-labhost`로 변경 가능, lab 페이지에서는 `self`).
+- **실습 시나리오 딥링크**: `/lab1?s=1..4`, `/lab2?s=hot|crash|fix|replay`, `/lab3?s=1..4`.
+- **SVG 다크모드 규칙**: 파스텔 박스 안 글자는 `class="bt"`(고정 #111), 박스 밖 글자는 기본(`var(--fg)`). 새 SVG도 이 규칙 유지.
+- 모든 SVG는 `<div class="svgw">`로 감싸 모바일에서 가로 스크롤(최소폭 640px).
+
+## 4. 실행/검증 방법
+```
+export PATH="$HOME/.local/node/bin:$PATH"     # node v24.21.0, ~/.local/node (sudo 불가라 tarball 설치, ~/.zshrc 등록됨)
+cd lab && node server.js                       # http://localhost:3000
+```
+- 문법 검사: `node --check lab/*.js`, HTML의 `<script>`를 추출해 `node --check`.
+- 렌더/동작 확인(헤드리스): `google-chrome --headless=new --disable-gpu --no-sandbox --virtual-time-budget=8000 --dump-dom "http://localhost:3123/lab2?s=crash"` 또는 `--screenshot=파일.png`. 딥링크(`?s=`)로 시나리오를 자동 실행해 결과 DOM 확인.
+- 지금까지 확인된 사실: 실습 3개 페이지 로드·시나리오 결과 정상(크래시 후 append 싱크는 이중 집계, upsert 싱크는 정확; 커밋 전 크래시 시 중복 과금, dedup으로 해결). 문서 페이지 렌더 정상.
+
+## 4.5 개인정보 분리 내용 위치 (2026-10-08 반영)
+- `docs/m1-event-model.html` 8절: 법·정책 배경(가명정보 특례 범위, 맞춤형 광고 가이드라인, ATT/광고ID 옵트아웃), 데이터 분류표, **3구역 아키텍처(A 회원 / B 가명처리·동의 / C 광고, A↔C 직접 연결 금지)**, ad_key = HMAC(비밀키, ADID)·목적별 키·키 교체, 동의 스냅샷 스키마와 용도별 근거표, 수집~파기 10단계 프로세스, 회원정보 결합 예외 경로(시퀀스), 안티패턴. 이벤트 예시의 `user_hash`는 전부 `ad_key`로 교체(m1~m3).
+- `docs/m2-kafka.html` 10절: Kafka는 개별 삭제가 어려움 → 들어가기 전 차단, 클러스터 분리, consent/user-attr(compacted+tombstone)/erasure/quarantine 토픽, 암호화·ACL·스키마 금지 필드·PII 탐지.
+- `docs/m3-stream.html` 10절: Privacy Gate 잡(동의 상태 keyed join, 더 제한적인 동의 우선, fail-closed, personalization/measurement/quarantine 라우팅), 철회 전파 경로표, k-익명성·민감 카테고리 차단.
+- `docs/tools.html` "개인정보 보호" 절(KMS/Vault, CMP, Presidio/Macie/Cloud DLP, Ranger 등 카탈로그, Iceberg 행 삭제), `glossary.js` 개인정보 그룹 24개 용어 추가(총 98개).
+- **실습 4 (개인정보)** `/privacy` 추가 완료: `lab/privacy.js`(A 회원 200명 → B 수집 게이트웨이(HMAC/SHA-256/raw 키, allowlist, PII 격리) → C 프라이버시 게이트(동의 판정 restrictive/snapshot, 세그먼트·Redis·레이크, k-익명·민감 차단, 철회 전파, 레이크 삭제 배치, 재식별 공격)), `lab/public/privacy.html`, API `/api/p/*`. 시나리오 `?s=A..E`(해시 재식별 / 디버깅 필드 유입 / 철회 후 지연 이벤트 / 철회 전파 / 작은·민감 세그먼트) 모두 헤드리스 검증 완료. 문서 m1·m2·m3의 개인정보 절과 docs/index, lab 홈에서 링크.
+
+## 5. 남은 작업 (우선순위 순)
+0. (완료 2026-12-12) 모듈 4~7 + 실습 5~8. 남은 선택 사항: `tools.html`에 모듈 4~7 교차 링크(현재 없음), `gcp.html`과 모듈 4~7의 상호 링크 보강, 모듈 4~7 별도 에이전트 검수.
+1. 사용자의 다음 지시 대기.
+2. **보강본(모듈 1~3 + 도구 사전 + 실습)에 대한 재검수**: 첫 검수는 이전 버전(단일 HTML 시뮬레이터)에 대해 수행됨. 새 버전은 아직 별도 에이전트 검수 전. 사용자에게 제안한 상태이며 아직 답변 없음.
+3. 이전 검수의 낮은 우선순위 지적 중 새 구조에서 해당되는 것 재확인: 다크모드 대비(버튼은 다크에서 어두운 글자로 CSS 처리됨), 모바일 SVG 가독성(가로 스크롤로 대응), 입력값 범위 검증(서버 일부 clamp 있음, UI는 최소).
+4. (선택) 호버 툴팁의 실제 마우스 동작은 헤드리스에서 검증하지 못함 → 브라우저에서 수동 확인 필요(`.term` mouseover → `#tip` 표시, 모바일은 탭).
+
+## 6. 주의사항/함정 (이미 겪은 것)
+- 2026-10-08 기준 사용자 PC의 3000 포트에 **이전 버전 실습 서버(node server.js, 22:08 시작)** 가 떠 있었음 → 새 기능(/privacy)을 보려면 사용자가 재시작해야 함. 테스트는 `PORT=3123`으로.
+- **`pkill -f "node server.js"`를 쓰면 같은 명령줄을 가진 자기 셸이 죽는다**(exit 144). 서버 종료는 PID를 특정해서 하거나 백그라운드 작업 ID로 관리.
+- 이 머신은 `sudo` 비밀번호가 필요해 패키지 설치 불가 → 사용자 영역(`~/.local`)에만 설치. 기본 `node`는 PATH에 없을 수 있으니 위 export 필요.
+- 임시 파일/스크린샷은 세션 scratchpad(`/tmp/claude-1000/.../scratchpad`)에 둠. 이전 버전 단일 파일 시뮬레이터(m1~m3, common.js, style.css)는 scratchpad의 `old/`로 옮겨 둠(프로젝트에는 없음, 필요 없음).
+- 광고 도메인 설명의 정확성 주의: (a) 캠페인 단위 CTR은 조인 없이 독립 집계 가능, 조인 필수는 노출 전용 차원/어트리뷰션/어뷰징 검증, (b) 프로듀서 재전송은 idempotence로 방지되고 실제 중복은 컨슈머 재처리/클라이언트 재시도/replay, (c) Redis SETNX만으로 dedup은 유실/TTL 문제 → DB unique 제약과 한 트랜잭션, (d) "정확히 한 번 = 최소 한 번 전달 + 멱등 처리" 프레이밍 유지, (e) 마지막 윈도우는 워터마크가 안 닿으면 미확정으로 표기.
+- 실습 모형은 단순화(단일 브로커, 복제 없음, 하트비트/세션 타임아웃 없음, range 할당, 단일 스레드)이며 화면과 index에 명시됨. 새 실습도 "무엇을 단순화했는지" 표시할 것.
+
+## 7. 작업 스타일 메모
+- 사용자는 계획(plan mode) 승인 흐름을 사용함. 큰 방향 변경 시 요구사항을 이 문서 2절에 추가할 것.
+- 기능을 바꾸면 **헤드리스 Chrome으로 직접 실행해 결과를 확인**한 뒤 보고. 확인하지 못한 것은 솔직히 구분해서 보고(예: 호버 동작).
+- 커밋 규칙: 이 디렉터리는 git 저장소가 아님. 커밋/푸시는 사용자가 요청할 때만.

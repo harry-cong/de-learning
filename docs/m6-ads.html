@@ -1,0 +1,218 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>M6 광고 도메인 심화</title><link rel="stylesheet" href="style.css"></head><body>
+<main data-gloss>
+<h1>모듈 6. 광고 도메인 심화: pacing · 빈도 제한 · 어트리뷰션 · 부정 트래픽</h1>
+<div class="card tip"><b>이 모듈의 목표</b> ① 광고 요청 한 건이 처리되는 서빙 루프와, 그 루프에 데이터가 되먹임되는 지점을 그린다 ② 예산 pacing을 피드백 제어로 이해하고, 리포트 지연과 분산 카운터가 만드는 과다 지출을 막는다 ③ 빈도 제한 카운터의 동시성 문제를 설계로 해결한다 ④ 어트리뷰션 모델·윈도우와 전환 지연이 리포트에 미치는 영향을 설명한다 ⑤ 부정 트래픽(IVT)을 실시간 규칙 + 사후 배치로 다루고 정산과 연결한다 ⑥ 지표 정의·측정 차이·개인정보 제약을 반영한 리포트를 설계한다.</div>
+<div class="card"><b>목차</b><div class="toc">1. 광고 서빙 루프와 데이터<br>2. 경매와 지표의 기초<br>3. 예산 pacing ★<br>4. 분산 예산 카운터<br>5. 빈도 제한 ★<br>6. 어트리뷰션 ★<br>7. 부정 트래픽(IVT)<br>8. 측정 기준과 차이(discrepancy)<br>9. 광고주 리포트 서빙<br>10. 개인정보 제약 속의 측정<br>11. 퀴즈</div></div>
+<p class="mut">모듈 3 9절에서 pacing·빈도 제한·부정 클릭을 스트림 처리 사례로 짧게 보았습니다. 이 모듈은 같은 주제를 <b>제어·동시성·측정</b> 관점에서 깊게 다룹니다.</p>
+
+<h2>1. 광고 서빙 루프와 데이터</h2>
+<div class="svgw"><svg viewBox="0 0 900 330" role="img" aria-label="광고 서빙 루프"><defs><marker id="m6a" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0L9,4.5L0,9z" fill="#888"/></marker></defs>
+<g class="bt" font-size="11">
+<rect x="10" y="20" width="110" height="46" rx="6" fill="#e5e7eb" stroke="#6b7280"/><text x="65" y="40" text-anchor="middle">앱/웹 (SDK)</text><text x="65" y="56" text-anchor="middle" font-size="10">광고 요청</text>
+<rect x="160" y="20" width="130" height="46" rx="6" fill="#dbeafe" stroke="#2563eb"/><text x="225" y="40" text-anchor="middle">① 후보 조회</text><text x="225" y="56" text-anchor="middle" font-size="10">타게팅 인덱스 (~5ms)</text>
+<rect x="320" y="20" width="130" height="46" rx="6" fill="#fecaca" stroke="#dc2626"/><text x="385" y="40" text-anchor="middle">② 필터링</text><text x="385" y="56" text-anchor="middle" font-size="10">예산·빈도·동의</text>
+<rect x="480" y="20" width="130" height="46" rx="6" fill="#dcfce7" stroke="#16a34a"/><text x="545" y="40" text-anchor="middle">③ 순위</text><text x="545" y="56" text-anchor="middle" font-size="10">입찰가 × pCTR</text>
+<rect x="640" y="20" width="110" height="46" rx="6" fill="#fde68a" stroke="#d97706"/><text x="695" y="40" text-anchor="middle">④ 경매·과금가</text><text x="695" y="56" text-anchor="middle" font-size="10">낙찰</text>
+<rect x="780" y="20" width="110" height="46" rx="6" fill="#e5e7eb" stroke="#6b7280"/><text x="835" y="40" text-anchor="middle">⑤ 응답</text><text x="835" y="56" text-anchor="middle" font-size="10">전체 &lt; 100ms</text>
+<rect x="640" y="130" width="250" height="46" rx="6" fill="#fde68a" stroke="#d97706"/><text x="765" y="150" text-anchor="middle" font-size="10">이벤트: request·win·imp·click·conversion</text><text x="765" y="166" text-anchor="middle" font-size="10">→ Kafka (모듈 2)</text>
+<rect x="320" y="130" width="250" height="46" rx="6" fill="#e9d5ff" stroke="#7c3aed"/><text x="445" y="150" text-anchor="middle">스트림 (초 단위)</text><text x="445" y="166" text-anchor="middle" font-size="10">지출 누적 · 빈도 보정 · 실시간 IVT</text>
+<rect x="320" y="220" width="250" height="46" rx="6" fill="#e0e7ff" stroke="#4f46e5"/><text x="445" y="240" text-anchor="middle">배치 (일 단위)</text><text x="445" y="256" text-anchor="middle" font-size="10">pCTR 모델 학습 · 트래픽 예측 · 세그먼트 · 정산</text>
+<rect x="10" y="130" width="250" height="46" rx="6" fill="#e5e7eb" stroke="#6b7280"/><text x="135" y="150" text-anchor="middle">서빙 저장소 (Redis/Bigtable)</text><text x="135" y="166" text-anchor="middle" font-size="10">예산 잔액 · 빈도 카운터 · 세그먼트 · 차단 목록</text></g>
+<g stroke="#888" stroke-width="2" fill="none" marker-end="url(#m6a)"><path d="M120 43H158"/><path d="M290 43H318"/><path d="M450 43H478"/><path d="M610 43H638"/><path d="M750 43H778"/><path d="M765 66V128"/><path d="M640 153H572"/><path d="M320 153H262"/><path d="M445 178V218"/><path d="M320 243C200 243 135 220 135 180"/><path d="M135 128L370 68"/><path d="M200 128L530 68"/></g>
+<text x="10" y="300" class="mut">데이터 엔지니어링의 결과물은 리포트만이 아니라 ②③의 입력(예산 잔액, 빈도, 세그먼트, 모델)으로 서빙 루프에 되먹임됩니다.</text>
+<text x="10" y="320" class="mut">그래서 "얼마나 빨리, 얼마나 정확히 되먹임하는가"가 광고 성과와 비용(과다 지출, 과다 노출)을 직접 결정합니다.</text></svg></div>
+
+<h2>2. 경매와 지표의 기초</h2>
+<div class="tbl"><table><tr><th>개념</th><th>설명</th><th>데이터 관점</th></tr>
+<tr><td><b>eCPM</b></td><td>노출 1,000회당 기대 수익. CPC 광고라면 <code>입찰가 × pCTR × 1000</code></td><td>과금 방식이 다른 광고(CPM/CPC/CPA)를 한 줄로 세우는 공통 통화</td></tr>
+<tr><td><b>pCTR / pCVR</b></td><td>클릭·전환 확률 예측값 (ML 모델)</td><td>학습 데이터 = 노출·클릭 조인(모듈 1). 지연 전환 때문에 라벨이 늦게 확정됨</td></tr>
+<tr><td>first-price / second-price</td><td>낙찰자가 자기 입찰가를 내는가(1st), 2등 가격 + α를 내는가(2nd)</td><td>업계는 대부분 first-price로 이동. 과금가를 이벤트에 기록해야 정산 재현 가능</td></tr>
+<tr><td>bid request / win notice</td><td>RTB에서 매체가 보내는 입찰 요청 / 낙찰 통지</td><td>요청 로그는 노출보다 수십 배 많음 → 보통 샘플링해서 저장</td></tr>
+<tr><td>fill rate · win rate</td><td>요청 중 광고를 채운 비율 · 입찰 중 낙찰 비율</td><td>pacing·입찰 전략의 핵심 모니터링 지표</td></tr></table></div>
+<pre><code>// 순위 계산(단순화): 과금 방식이 달라도 eCPM으로 비교
+ecpm(ad) = switch (ad.billing) {
+  CPM -> ad.bid_cpm
+  CPC -> ad.bid_cpc * pctr(ad, ctx) * 1000
+  CPA -> ad.bid_cpa * pctr(ad, ctx) * pcvr(ad, ctx) * 1000
+}
+winner = candidates.filter(passesBudget && passesFreqCap && consentOk).maxBy(ecpm)</code></pre>
+
+<h2>3. 예산 pacing ★</h2>
+<p>광고주는 "하루 100만 원"을 설정합니다. 들어오는 요청마다 입찰하면(ASAP) 오전에 예산이 바닥나고 사용자가 가장 많은 저녁에는 광고가 나가지 않습니다. pacing은 하루 동안 예산을 <b>계획된 곡선대로</b> 쓰도록 입찰 참여를 조절하는 <b>피드백 제어</b>입니다.</p>
+<div class="svgw"><svg viewBox="0 0 900 260" role="img" aria-label="pacing 곡선"><g font-size="12">
+<line x1="60" y1="220" x2="860" y2="220" stroke="#888"/><line x1="60" y1="20" x2="60" y2="220" stroke="#888"/>
+<line x1="60" y1="50" x2="860" y2="50" stroke="#dc2626" stroke-width="1.5"/><text x="56" y="54" text-anchor="end" font-size="11">예산</text>
+<polyline fill="none" stroke="#dc2626" stroke-width="2.5" points="60,220 160,200 240,140 300,50 860,50"/>
+<polyline fill="none" stroke="#9ca3af" stroke-width="2" stroke-dasharray="6 4" points="60,220 860,50"/>
+<polyline fill="none" stroke="#2563eb" stroke-width="2.5" points="60,220 200,212 300,195 400,170 500,145 600,120 700,85 780,62 860,50"/>
+<g font-size="11" class="mut"><text x="60" y="238">0시</text><text x="260" y="238">6시</text><text x="460" y="238">12시</text><text x="660" y="238">18시</text><text x="840" y="238">24시</text></g>
+<text x="310" y="44" fill="#dc2626" style="fill:#dc2626">ASAP: 10시에 소진, 저녁 노출 0</text>
+<text x="520" y="190" fill="#9ca3af" style="fill:#9ca3af">균등: 시간에 비례 (새벽에 비싸게 사거나 못 씀)</text>
+<text x="620" y="105" fill="#2563eb" style="fill:#2563eb">트래픽 예측 곡선: 사람이 많을 때 많이</text></g></svg></div>
+<h3>제어 루프</h3>
+<pre><code>// 5초~1분마다 캠페인별로 실행되는 pacing 컨트롤러 (스로틀 방식)
+target  = budget * forecastCumShare(now)            // 지금까지 썼어야 할 금액 (예측 트래픽 곡선)
+spent   = reportedSpend(campaign)                   // 스트림이 집계한 누적 지출 (지연 있음!)
+inflight= Σ myRecentDecisions(campaign, lagWindow)  // 아직 리포트에 안 잡힌 내 결정 추정 (보정)
+error   = target - (spent + inflight)
+want    = max(0, error + plannedSpend(nextInterval))
+p       = clamp(want / expectedSpendAtFullParticipation(nextInterval), 0, 1)   // 참여 확률
+publish(campaign, p)   // 광고 서버는 요청마다 rand() &lt; p 일 때만 입찰</code></pre>
+<div class="tbl"><table><tr><th>방식</th><th>조절 대상</th><th>특징</th></tr>
+<tr><td><b>스로틀(throttling)</b></td><td>입찰에 참여할 확률 p</td><td>단순, 입찰가는 유지. 위 코드</td></tr>
+<tr><td><b>입찰가 조절(bid shading)</b></td><td>입찰가 자체를 낮춤</td><td>싸게 낙찰되는 기회 위주로 사서 효율 ↑, 낙찰률 모델 필요</td></tr>
+<tr><td>PID 제어</td><td>오차의 비례·적분·미분</td><td>진동·누적 오차를 줄이지만 튜닝 필요</td></tr></table></div>
+<h3>리포트 지연이 만드는 두 가지 문제</h3>
+<p>컨트롤러는 스트림이 집계한 지출을 봅니다. 이 숫자가 30분 늦으면 컨트롤러는 <b>30분 전 세상을 보고 운전</b>합니다.</p>
+<ul><li><b>과다 지출(overspend)</b>: 실제로는 이미 예산을 다 썼는데 리포트에는 90%로 보여 계속 입찰합니다. 초과분은 보통 광고주에게 청구하지 않으므로(모듈 5 10절) <b>플랫폼 손실</b>입니다.</li>
+<li><b>진동</b>: 덜 쓴 것처럼 보여 p를 올림 → 지연된 지출이 한꺼번에 보임 → p를 0으로 → 저녁 피크에 광고가 나가지 않음. 실습 7 P3에서 초록선(p)의 출렁임으로 보입니다.</li></ul>
+<div class="card ok-box"><b>대응</b> ① <b>지연 줄이기</b>: 지출 집계는 정확도보다 속도 우선(짧은 허용 지연, 모듈 3) ② <b>in-flight 보정</b>: 광고 서버는 자기가 내린 입찰 결정을 알므로, 리포트에 아직 안 잡힌 지출을 추정해 더함(실습 7 P4) ③ <b>안전 마진</b>: 예산의 95~98%에서 감속 시작, 마지막 구간은 더 보수적으로 ④ <b>하드 스톱</b>: 남은 예산을 노드별로 미리 나눠 주고(4절) 자기 몫을 다 쓰면 즉시 중단.</div>
+<a class="lablink" data-lab="lab7?s=3"><b>🧪 실습 7 · pacing P1~P5</b> ASAP / 예측 곡선 / 리포트 지연 60분 / 지연 보정 / 저녁 트래픽 예측 실패를 비교합니다.</a>
+
+<h2>4. 분산 예산 카운터</h2>
+<p>광고 서버가 100대이고 인기 캠페인 하나에 초당 수만 건의 요청이 몰립니다. 매 노출마다 중앙 Redis의 <code>budget:c7</code>을 차감하면 그 키 하나가 핫 키가 됩니다(모듈 2의 핫 파티션과 같은 문제).</p>
+<div class="svgw"><svg viewBox="0 0 900 220" role="img" aria-label="예산 lease"><defs><marker id="m6b" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0L9,4.5L0,9z" fill="#888"/></marker></defs>
+<g class="bt" font-size="11">
+<rect x="10" y="80" width="170" height="60" rx="8" fill="#e5e7eb" stroke="#6b7280"/><text x="95" y="104" text-anchor="middle">예산 서비스 (중앙)</text><text x="95" y="122" text-anchor="middle" font-size="10">c7 남은 예산 30만 원</text>
+<rect x="300" y="20" width="200" height="44" rx="6" fill="#dbeafe" stroke="#2563eb"/><text x="400" y="40" text-anchor="middle">광고 서버 #1</text><text x="400" y="56" text-anchor="middle" font-size="10">lease 5,000원 (로컬 차감)</text>
+<rect x="300" y="88" width="200" height="44" rx="6" fill="#dbeafe" stroke="#2563eb"/><text x="400" y="108" text-anchor="middle">광고 서버 #2</text><text x="400" y="124" text-anchor="middle" font-size="10">lease 5,000원</text>
+<rect x="300" y="156" width="200" height="44" rx="6" fill="#dbeafe" stroke="#2563eb"/><text x="400" y="176" text-anchor="middle">광고 서버 #N</text><text x="400" y="192" text-anchor="middle" font-size="10">다 쓰면 새 lease 요청</text></g>
+<g stroke="#888" stroke-width="2" fill="none" marker-end="url(#m6b)"><path d="M180 100L298 45"/><path d="M180 110H298"/><path d="M180 120L298 175"/></g>
+<g font-size="12"><text x="530" y="40">• 노드는 받은 몫(lease) 안에서만 메모리로 차감 → 중앙 호출 최소화</text>
+<text x="530" y="64">• 남은 예산이 줄수록 lease를 작게 (마지막 1%는 아주 작게)</text>
+<text x="530" y="88">• lease에 만료 시각 → 노드가 죽으면 미사용분 회수</text>
+<text x="530" y="112">• 최대 초과 = Σ(미보고 lease) → 상한이 계산됨</text>
+<text x="530" y="146" class="mut">백엔드 비유: 재고 예약(reservation) + 분산 rate limiter의</text>
+<text x="530" y="166" class="mut">토큰 버킷을 노드에 미리 나눠 주는 방식</text></g></svg></div>
+<pre><code>-- 중앙 예산 서비스의 lease 발급 (Redis Lua: 확인과 차감을 원자적으로)
+-- KEYS[1]=budget:c7:20261203  ARGV[1]=요청 금액(micros)  ARGV[2]=최소 lease
+local remain = tonumber(redis.call('GET', KEYS[1]) or '0')
+if remain &lt;= 0 then return 0 end
+local grant = math.min(tonumber(ARGV[1]), math.max(tonumber(ARGV[2]), math.floor(remain / 50)))  -- 남은 예산의 2% 이하
+grant = math.min(grant, remain)
+redis.call('DECRBY', KEYS[1], grant)
+return grant</code></pre>
+
+<h2>5. 빈도 제한 ★</h2>
+<p>"한 사용자에게 같은 캠페인을 하루 3회까지". 광고주에게는 같은 사람에게 반복 노출해 예산을 낭비하지 않게 하는 장치이고, 사용자 경험을 위한 장치이기도 합니다. 규칙은 단순하지만 <b>분산 환경의 동시성</b> 때문에 지키기 어렵습니다.</p>
+<div class="tbl"><table><tr><th>구현</th><th>정확도</th><th>문제</th></tr>
+<tr><td>노드별 로컬 메모리 카운터</td><td class="bad">✘ 최대 K × 노드 수</td><td>요청이 아무 노드로 가면 각자 셈. sticky 라우팅(ad_key 해시)이면 개선되지만 노드 교체 시 유실</td></tr>
+<tr><td>노출 이벤트 → 스트림 → 중앙 카운터 (비동기)</td><td class="bad">△ 지연 동안 초과</td><td>피드를 스크롤하면 몇 초 사이 요청 5개 → 카운터 반영 전이라 전부 통과 (실습 7: 30초 지연에 초과 노출 40%)</td></tr>
+<tr><td>요청 시점에 중앙 카운터 원자적 확인+증가</td><td class="ok">✔</td><td>요청마다 Redis 왕복. "증가했는데 실제로는 노출 안 됨(경매에서 짐, 렌더 실패)" → 약간 과소 노출</td></tr>
+<tr><td>원자적 예약 + 이벤트로 보정</td><td class="ok">✔</td><td>요청 시 예약 증가, 노출 이벤트가 안 오면 TTL 후 예약 취소. 가장 정확하지만 복잡</td></tr></table></div>
+<pre><code>-- Redis Lua: 빈도 확인 + 증가를 한 번에 (경쟁 조건 없음)
+-- KEYS[1] = fc:{ad_key}:{campaign_id}:{yyyymmdd}   ARGV[1] = 한도 K   ARGV[2] = TTL(초)
+local n = tonumber(redis.call('GET', KEYS[1]) or '0')
+if n &gt;= tonumber(ARGV[1]) then return 0 end      -- 한도 도달: 이 캠페인은 후보에서 제외
+redis.call('INCR', KEYS[1])
+if n == 0 then redis.call('EXPIRE', KEYS[1], ARGV[2]) end
+return 1</code></pre>
+<div class="card warn"><b>설계 시 확인할 것</b> ① <b>"하루"의 정의</b>: 사용자 현지 자정? 광고주 타임존? 최근 24시간(슬라이딩)? 슬라이딩이면 카운터 대신 타임스탬프 목록(sorted set)이 필요 ② <b>무엇을 세나</b>: 낙찰? 렌더? 뷰어블 노출? ③ <b>여러 캠페인·광고주 단위 한도</b>: 키가 여러 개 → 요청당 Redis 호출 증가, 파이프라인으로 묶기 ④ <b>Redis 장애 시</b>: 모두 허용(과다 노출)인가 모두 차단(매출 손실)인가, 미리 정책을 정함 ⑤ <b>크로스 디바이스</b>: ad_key가 기기 단위면 같은 사람의 폰·PC를 따로 셈. 회원 ID로 묶는 것은 모듈 1의 결합 예외 경로(동의) 없이는 불가.</div>
+<a class="lablink" data-lab="lab7?s=fasync"><b>🧪 실습 7 · 빈도 제한</b> 원자적 / 비동기(지연 0~120초) / 노드별 로컬 카운터를 바꿔 한도 초과 노출 비율을 비교합니다.</a>
+
+<h2>6. 어트리뷰션 ★</h2>
+<p>어트리뷰션은 "이 전환(구매·설치)은 어느 광고 덕분인가"를 정하는 일입니다. 정답이 있는 문제가 아니라 <b>규칙(모델)을 합의하는 문제</b>이고, 그 규칙이 광고주의 예산 배분과 플랫폼 매출을 결정합니다.</p>
+<div class="svgw"><svg viewBox="0 0 900 220" role="img" aria-label="어트리뷰션 타임라인"><g font-size="12">
+<line x1="40" y1="100" x2="860" y2="100" stroke="#888"/>
+<g class="bt" font-size="11">
+<circle cx="100" cy="100" r="13" fill="#e9d5ff" stroke="#7c3aed"/><text x="100" y="104" text-anchor="middle">A</text>
+<circle cx="260" cy="100" r="13" fill="#bfdbfe" stroke="#2563eb" stroke-width="3"/><text x="260" y="104" text-anchor="middle">C</text>
+<circle cx="480" cy="100" r="13" fill="#e9d5ff" stroke="#7c3aed"/><text x="480" y="104" text-anchor="middle">B</text>
+<circle cx="640" cy="100" r="13" fill="#bfdbfe" stroke="#2563eb" stroke-width="3"/><text x="640" y="104" text-anchor="middle">E</text>
+<rect x="770" y="86" width="70" height="28" rx="6" fill="#bbf7d0" stroke="#16a34a"/><text x="805" y="104" text-anchor="middle">구매</text></g>
+<g font-size="11" class="mut"><text x="100" y="80" text-anchor="middle">D-20 노출</text><text x="260" y="80" text-anchor="middle">D-9 클릭</text><text x="480" y="80" text-anchor="middle">D-2 노출</text><text x="640" y="80" text-anchor="middle">D-1 클릭</text><text x="805" y="80" text-anchor="middle">D-0</text></g>
+<text x="40" y="145">• 라스트 클릭 (클릭 윈도우 7일): E 100%   · 퍼스트 클릭: E (C는 9일 전이라 윈도우 밖)</text>
+<text x="40" y="167">• 클릭 윈도우 28일이면: 퍼스트 클릭 = C, 선형 = C 50% · E 50%</text>
+<text x="40" y="189">• 라스트 터치 + 뷰스루 1일: 클릭이 있으면 클릭 우선 → E. 클릭이 전혀 없었다면 D-1 이내 노출의 캠페인</text>
+<text x="40" y="211" class="mut">원 굵은 테두리 = 클릭, 얇은 테두리 = 노출(view)</text></g></svg></div>
+<div class="tbl"><table><tr><th>모델</th><th>규칙</th><th>유리한 광고</th></tr>
+<tr><td>라스트 클릭</td><td>윈도우 안 마지막 클릭이 100%</td><td>구매 직전에 잡는 리타게팅·검색 광고</td></tr>
+<tr><td>퍼스트 클릭</td><td>윈도우 안 첫 클릭이 100%</td><td>처음 알게 한 광고</td></tr>
+<tr><td>선형 / 시간 감쇠</td><td>여러 클릭에 균등 / 최근일수록 많이</td><td>여러 접점이 있는 긴 구매 여정</td></tr>
+<tr><td>뷰스루(view-through) 포함</td><td>클릭이 없으면 윈도우 안 노출에도 기여 인정</td><td>클릭은 적지만 노출이 많은 브랜딩·동영상</td></tr>
+<tr><td>데이터 기반(DDA)</td><td>접점 유무에 따른 전환율 차이로 기여 추정(Shapley 등)</td><td>데이터가 충분한 대형 광고주</td></tr></table></div>
+<h3>데이터 엔지니어링 관점의 난점</h3>
+<ul><li><b>전환 지연</b>: 전환은 클릭 후 며칠~몇 주 뒤에 옵니다. 어제 캠페인의 전환 수는 오늘 확정되지 않습니다 → 리포트에 "<b>N일 후 확정</b>" 표기, 정산이 전환 기준(CPA)이면 확정 기간 이후 청구. 실습 7에서 리포트 시점을 바꿔 보세요.</li>
+<li><b>조인 크기</b>: 전환 하나마다 그 사용자의 과거 28일 접점을 찾아야 합니다. 스트림이라면 사용자별 접점 상태 28일치(모듈 3의 interval join), 배치라면 하루 전환 × 28일 노출·클릭 조인. 노출까지 포함하면 매우 큽니다 → 접점을 ad_key로 클러스터링, 노출은 캠페인별 마지막 1건만 보관 등으로 줄입니다.</li>
+<li><b>중복 포스트백</b>: 광고주 서버나 MMP(앱 측정 회사)가 재시도하면 같은 전환이 여러 번 옵니다 → <code>order_id</code>/<code>transaction_id</code>로 dedup(실습 7에서 꺼 보세요).</li>
+<li><b>여러 플랫폼의 중복 주장</b>: 광고주는 여러 매체를 쓰고 각자 라스트 클릭으로 자기 기여를 주장하면 합이 실제 전환보다 큽니다. 광고주 쪽 MMP가 최종 판정(deduplicated attribution)하는 경우가 많습니다.</li></ul>
+<pre><code>-- 배치 라스트 클릭 어트리뷰션 (BigQuery 스타일, 클릭 윈도우 7일)
+WITH conv AS (
+  SELECT order_id, ad_key, conv_time FROM clean.conversions
+  WHERE dt = @dt QUALIFY ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY conv_time) = 1   -- 포스트백 중복 제거
+),
+cand AS (
+  SELECT c.order_id, k.campaign_id, k.click_time,
+         ROW_NUMBER() OVER (PARTITION BY c.order_id ORDER BY k.click_time DESC) AS rn
+  FROM conv c JOIN clean.clicks k
+    ON k.ad_key = c.ad_key
+   AND k.click_time BETWEEN TIMESTAMP_SUB(c.conv_time, INTERVAL 7 DAY) AND c.conv_time
+   AND k.dt BETWEEN DATE_SUB(@dt, INTERVAL 7 DAY) AND @dt          -- 파티션 프루닝
+   AND NOT k.is_invalid                                              -- 무효 클릭은 기여 불가
+)
+SELECT order_id, campaign_id FROM cand WHERE rn = 1;</code></pre>
+
+<h2>7. 부정 트래픽(IVT)</h2>
+<p>CPC 광고에서 가짜 클릭은 곧 광고주의 돈입니다. 업계 기준(MRC)은 무효 트래픽을 두 단계로 나눕니다.</p>
+<div class="tbl"><table><tr><th></th><th>GIVT (일반 무효 트래픽)</th><th>SIVT (정교한 무효 트래픽)</th></tr>
+<tr><td>예</td><td>알려진 데이터센터 IP, 검색엔진 크롤러, 봇 UA, 미리 가져오기(prefetch)</td><td>주거용 프록시를 쓰는 봇, 기기 농장, 클릭 인젝션, SDK 스푸핑, 쿠키 스터핑</td></tr>
+<tr><td>탐지</td><td>목록·규칙 (IAB 봇 목록, IP 대역)</td><td>행동 분석, 그래프(기기·IP·매체 관계), ML, 전환 품질 분석</td></tr>
+<tr><td>시점</td><td>실시간 (요청·클릭 시)</td><td>대부분 사후 (시간·일 단위 배치)</td></tr></table></div>
+<div class="svgw"><svg viewBox="0 0 900 200" role="img" aria-label="IVT 2단 구조"><defs><marker id="m6c" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0L9,4.5L0,9z" fill="#888"/></marker></defs>
+<g class="bt" font-size="11">
+<rect x="10" y="70" width="110" height="50" rx="6" fill="#e5e7eb" stroke="#6b7280"/><text x="65" y="99" text-anchor="middle">클릭 수신</text>
+<rect x="160" y="70" width="160" height="50" rx="6" fill="#fecaca" stroke="#dc2626"/><text x="240" y="92" text-anchor="middle">① 실시간 규칙</text><text x="240" y="108" text-anchor="middle" font-size="10">DC IP · 봇 UA · 과다 빈도</text>
+<rect x="360" y="20" width="160" height="44" rx="6" fill="#e5e7eb" stroke="#9ca3af"/><text x="440" y="46" text-anchor="middle">무효: 과금 안 함</text>
+<rect x="360" y="126" width="160" height="44" rx="6" fill="#dbeafe" stroke="#2563eb"/><text x="440" y="146" text-anchor="middle">잠정 과금</text><text x="440" y="160" text-anchor="middle" font-size="10">예산 차감·속보</text>
+<rect x="560" y="126" width="170" height="44" rx="6" fill="#fde68a" stroke="#d97706"/><text x="645" y="146" text-anchor="middle">② 사후 배치 판정</text><text x="645" y="160" text-anchor="middle" font-size="10">패턴·그래프·ML (D+1~3)</text>
+<rect x="770" y="126" width="120" height="44" rx="6" fill="#bbf7d0" stroke="#16a34a"/><text x="830" y="146" text-anchor="middle">정산 원장</text><text x="830" y="160" text-anchor="middle" font-size="10">무효분 차감·환불</text></g>
+<g stroke="#888" stroke-width="2" fill="none" marker-end="url(#m6c)"><path d="M120 95H158"/><path d="M320 85L358 45"/><path d="M320 105L358 145"/><path d="M520 148H558"/><path d="M730 148H768"/></g>
+<text x="10" y="190" class="mut">실시간은 확실한 것만 막고(오탐 = 매체 수익 손실), 애매한 것은 사후에 판정해 정산 전에 빼거나, 이미 청구했다면 정정(환불) 행으로 반영</text></svg></div>
+<div class="tbl"><table><tr><th>신호</th><th>계산 방법</th><th>오탐 위험</th></tr>
+<tr><td>데이터센터·VPN IP</td><td>IP 대역 목록 조인</td><td>낮음 (단, 회사망·통신사 NAT 주의)</td></tr>
+<tr><td>노출 후 클릭까지 시간</td><td>impression ↔ click 조인 (모듈 1의 request_id)</td><td>중간: 사람도 실수로 0.5초 만에 누름</td></tr>
+<tr><td>기기·IP당 클릭 수</td><td>세션/일 윈도우 집계 (모듈 3)</td><td>중간: 헤비 유저, 공용 IP</td></tr>
+<tr><td>노출 없는 클릭</td><td>click에 대응하는 impression이 없음</td><td>낮음 (지연 이벤트는 대기 후 판정)</td></tr>
+<tr><td>매체별 CTR 이상치</td><td>매체 × 시간 CTR을 과거 분포와 비교</td><td>중간: 매체 개편·이벤트</td></tr>
+<tr><td>전환 품질</td><td>설치 후 앱 실행·잔존율, 설치~첫 실행 시간</td><td>낮음, 단 며칠 후에야 판정</td></tr></table></div>
+<a class="lablink" data-lab="lab7"><b>🧪 실습 7 · 부정 클릭</b> 데이터센터·봇 UA·빈도·클릭 속도 규칙을 조절하며 정밀도와 재현율, 잘못 막은 정상 비용의 균형을 봅니다. 정교한 봇이 단순 규칙에 거의 걸리지 않는 것도 확인합니다.</a>
+
+<h2>8. 측정 기준과 차이(discrepancy)</h2>
+<p>"노출 1회"의 정의는 생각보다 다양하고, 정의가 다르면 같은 광고에 대해 시스템마다 숫자가 다릅니다.</p>
+<div class="tbl"><table><tr><th>정의</th><th>기록 시점</th><th>숫자 크기</th></tr>
+<tr><td>served (서버 응답)</td><td>광고 서버가 응답을 보냈을 때</td><td>가장 큼</td></tr>
+<tr><td>rendered / begin-to-render</td><td>SDK가 광고를 그리기 시작했을 때</td><td>↓ (네트워크 실패, 사용자 이탈 제외)</td></tr>
+<tr><td><b>viewable</b> (뷰어블)</td><td>디스플레이 광고 면적 50% 이상이 1초 이상 연속 화면에 보였을 때(동영상은 2초, MRC 기준)</td><td>↓↓</td></tr>
+<tr><td>3rd-party measured</td><td>광고주가 쓰는 검증 업체 태그가 기록했을 때</td><td>태그 로딩 실패만큼 다름</td></tr></table></div>
+<ul><li>광고주 리포트와 청구에 쓰는 정의를 계약으로 명시하고, 이벤트 스키마에 <code>event_type</code>을 정의별로 분리합니다(served/rendered/viewable).</li>
+<li>우리 숫자와 제3자 숫자의 차이를 매일 대사(모듈 5 9절)하고, 계약상 허용 범위(보통 5~10%)를 넘으면 알림을 보냅니다.</li>
+<li>뷰어블 판정은 SDK가 화면 노출 시간을 재서 보내는 이벤트라 <b>지연과 유실이 더 많습니다</b>. 앱이 백그라운드로 가면 나중에 전송됩니다(모듈 3의 늦은 이벤트).</li></ul>
+
+<h2>9. 광고주 리포트 서빙</h2>
+<div class="tbl"><table><tr><th>요구</th><th>설계</th></tr>
+<tr><td>수천 광고주가 동시에 대시보드 조회, 1초 이내</td><td>광고주·캠페인·시간 단위 사전 집계(롤업) 테이블을 실시간 OLAP에(모듈 4 9절). 광고주 ID를 정렬 키 맨 앞에</td></tr>
+<tr><td>속보와 확정의 공존</td><td>오늘·어제는 실시간 롤업(“잠정”), D+3 이전은 배치 원장(“확정”) → 한 화면에서 출처 표시</td></tr>
+<tr><td>광고주 타임존</td><td>시간 단위 롤업을 UTC로 저장하고 조회 시 광고주 타임존으로 묶음. 일 단위 롤업은 타임존별로 따로 만들거나 시간 단위에서 재집계</td></tr>
+<tr><td>임의 차원 조합(기기 × 지역 × 소재)</td><td>자주 쓰는 조합만 롤업, 나머지는 원본 질의(느림)·비동기 다운로드로</td></tr>
+<tr><td>멀티테넌시 보안</td><td>모든 질의에 광고주 ID 조건 강제(행 수준 보안), API 레벨 검증</td></tr>
+<tr><td>정정 반영</td><td>무효 클릭 차감·재집계로 과거 숫자가 바뀌면 "업데이트됨" 표시, 변경 이력 보관</td></tr></table></div>
+
+<h2>10. 개인정보 제약 속의 측정</h2>
+<p>빈도 제한·어트리뷰션·부정 탐지는 모두 "같은 사용자"를 식별해야 하는 기능입니다. 모듈 1 8절의 원칙(ad_key 가명 키, 회원정보와 분리, 동의 기반)을 유지하면서 측정해야 합니다.</p>
+<div class="tbl"><table><tr><th>기능</th><th>필요한 식별</th><th>개인정보 관점 설계</th></tr>
+<tr><td>빈도 제한</td><td>기기 단위 ad_key</td><td>카운터 TTL 1~2일, 광고 ID 옵트아웃 시 ad_key 없음 → 맥락 기반(요청 단위) 제한만</td></tr>
+<tr><td>어트리뷰션</td><td>노출·클릭과 전환을 같은 ad_key로 연결</td><td>광고주 전환 데이터는 결합 예외 경로(동의·가명처리 구역)를 거쳐서만. 결과는 집계로만 제공(최소 모수)</td></tr>
+<tr><td>부정 탐지</td><td>기기·IP 패턴</td><td>부정 방지는 정당한 이익 등 별도 처리 근거가 될 수 있지만, 목적 외 이용(타게팅)으로 쓰지 않도록 데이터·권한 분리. 법적 판단은 법무 확인</td></tr>
+<tr><td>추세: 집계형 측정</td><td>개별 사용자 연결 없이</td><td>OS·브라우저가 기기 안에서 매칭하고 노이즈를 섞은 집계만 보내는 방식(Apple SKAdNetwork/AdAttributionKit 등). 지연이 크고 정밀도가 낮아 모델링으로 보완</td></tr></table></div>
+<p class="mut">OS·브라우저의 측정 API 정책은 자주 바뀌므로 도입 시점에 공식 문서로 현재 상태를 확인하세요. 법적 근거와 동의 범위는 법무·CPO 확인이 필요합니다.</p>
+
+<h2>11. 퀴즈</h2>
+<details class="card"><summary>퀴즈 1. 예산 100만 원 캠페인이 매일 105만~110만 원씩 집행됩니다. 지출 집계 스트림의 지연은 평균 20분입니다. 원인과 대응은?</summary><p>pacing 컨트롤러가 20분 전 누적 지출을 보고 판단하므로, 예산 소진 직전 20분 동안의 지출을 모른 채 계속 입찰합니다. 대응: 지출 집계 지연 단축(허용 지연 축소), 광고 서버의 입찰 결정 기록으로 미집계 지출을 추정해 더하기(in-flight 보정), 예산 95%부터 감속, 노드별 예산 lease로 하드 스톱. 초과분이 광고주에게 청구되지 않도록 정산에서 예산 상한을 적용합니다.</p></details>
+<details class="card"><summary>퀴즈 2. 빈도 제한을 "노출 이벤트 → Flink → Redis 카운터"로 구현했더니 한도 3회인데 평균 4.5회 노출됩니다. 왜일까요?</summary><p>노출 이벤트가 카운터에 반영되기까지 지연이 있는 동안 같은 사용자의 연속 요청(피드 스크롤)이 모두 통과합니다. 요청 시점에 광고 서버가 Redis에서 확인과 증가를 원자적으로(Lua) 수행하고, 스트림은 실제 노출 여부로 카운터를 보정하는 역할로 바꿉니다.</p></details>
+<details class="card"><summary>퀴즈 3. 광고주가 "어제 캠페인 전환이 리포트에 30건이었는데 오늘 보니 52건으로 늘었다"고 문의합니다. 버그일까요?</summary><p>전환 지연 때문에 정상일 수 있습니다. 전환은 클릭 후 며칠에 걸쳐 들어오므로 어제 캠페인의 전환 수는 며칠 동안 계속 늘어납니다. 리포트에 "전환은 클릭 후 N일까지 집계, D+N 확정"을 표기하고, 전환 지연 분포를 측정해 확정 기간을 정합니다. 포스트백 중복 때문에 늘어난 것이 아닌지도 확인합니다(order_id dedup).</p></details>
+<details class="card"><summary>퀴즈 4. 부정 클릭 규칙을 강화했더니 무효율이 2%에서 8%로 올랐고 매체(퍼블리셔)들이 항의합니다. 무엇을 확인해야 할까요?</summary><p>정밀도(무효 처리한 것 중 실제 봇의 비율)를 확인해야 합니다. 헤비 유저, 공용 IP, 오클릭 같은 정상 트래픽이 걸렸을 수 있습니다. 실시간 규칙은 확실한 것만 남기고, 애매한 신호는 사후 배치에서 여러 신호를 조합해 판정합니다. 샘플을 사람이 검토해 라벨을 만들고 규칙별 정밀도를 측정합니다.</p></details>
+<details class="card"><summary>퀴즈 5. 같은 기간인데 우리 노출 수와 광고주의 검증 업체 노출 수가 12% 다릅니다. 무엇부터 볼까요?</summary><p>먼저 정의를 맞춥니다: 우리는 served인데 상대는 rendered/viewable일 수 있습니다. 그다음 타임존(일 경계), 무효 트래픽 필터 차이, 태그 로딩 실패율(느린 네트워크, 광고 차단), 지연 이벤트 집계 시점을 차례로 비교합니다. 정의별 이벤트를 분리해 두면 원인 분해가 쉬워집니다.</p></details>
+<a class="lablink" data-lab="lab7"><b>🧪 실습 7: 광고 시뮬레이터 →</b><br>예산 pacing(리포트 지연과 보정), 빈도 제한(카운터 방식과 지연), 어트리뷰션(모델·윈도우·리포트 시점·중복 제거), 부정 클릭(규칙별 정밀도·재현율)을 각각 조작해 봅니다.</a>
+<p><a href="m5-batch.html">← 모듈 5</a> · <a href="index.html">홈</a> · <a href="m7-ops.html">모듈 7 →</a></p>
+</main>
+<script src="glossary.js"></script><script src="site.js"></script></body></html>

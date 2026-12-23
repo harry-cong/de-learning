@@ -1,0 +1,114 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>도구 사전</title><link rel="stylesheet" href="style.css"></head><body>
+<main data-gloss>
+<h1>도구 사전: 무엇이고, 왜 쓰고, 백엔드의 무엇과 비슷한가</h1>
+<p>광고 데이터 플랫폼에서 자주 만나는 도구를 역할별로 정리했습니다. "대안"은 같은 역할을 하는 다른 선택지입니다. 특정 도구에 얽매이기보다 <b>역할</b>을 먼저 이해하세요.</p>
+
+<div class="card tip"><b>GCP 환경이라면</b> 각 역할에 대응하는 GCP 서비스와 구성·설정·비용은 <a href="gcp.html">GCP 수집·처리 아키텍처</a>에 정리했습니다.</div>
+
+<h2>도구 지도</h2>
+<div class="svgw"><svg viewBox="0 0 900 250" role="img" aria-label="도구 지도">
+<g class="bt" stroke-width="2" font-size="12">
+<rect x="5" y="10" width="170" height="225" rx="10" fill="#fde68a" stroke="#d97706"/><text x="90" y="32" text-anchor="middle" font-weight="bold">수집 · 버퍼</text><text x="90" y="62" text-anchor="middle">Kafka</text><text x="90" y="84" text-anchor="middle">Pulsar · Kinesis</text><text x="90" y="106" text-anchor="middle">Pub/Sub</text><text x="90" y="140" text-anchor="middle">Debezium (CDC)</text><text x="90" y="170" text-anchor="middle">Schema Registry</text>
+<rect x="190" y="10" width="170" height="225" rx="10" fill="#dcfce7" stroke="#16a34a"/><text x="275" y="32" text-anchor="middle" font-weight="bold">처리 엔진</text><text x="275" y="62" text-anchor="middle">Flink (스트림)</text><text x="275" y="84" text-anchor="middle">Spark (배치+스트림)</text><text x="275" y="106" text-anchor="middle">Kafka Streams</text><text x="275" y="128" text-anchor="middle">Beam / Dataflow</text>
+<rect x="375" y="10" width="170" height="225" rx="10" fill="#e9d5ff" stroke="#7c3aed"/><text x="460" y="32" text-anchor="middle" font-weight="bold">저장 · 조회</text><text x="460" y="62" text-anchor="middle">S3 + Parquet</text><text x="460" y="84" text-anchor="middle">Iceberg / Delta</text><text x="460" y="106" text-anchor="middle">ClickHouse · Druid</text><text x="460" y="128" text-anchor="middle">BigQuery · Snowflake</text><text x="460" y="150" text-anchor="middle">Trino · Presto</text><text x="460" y="172" text-anchor="middle">Redis · Aerospike</text>
+<rect x="560" y="10" width="170" height="225" rx="10" fill="#fecaca" stroke="#dc2626"/><text x="645" y="32" text-anchor="middle" font-weight="bold">오케스트레이션</text><text x="645" y="62" text-anchor="middle">Airflow</text><text x="645" y="84" text-anchor="middle">Dagster · Prefect</text><text x="645" y="106" text-anchor="middle">dbt (SQL 변환)</text>
+<rect x="745" y="10" width="150" height="225" rx="10" fill="#e5e7eb" stroke="#6b7280"/><text x="820" y="32" text-anchor="middle" font-weight="bold">운영 · 품질</text><text x="820" y="62" text-anchor="middle">Prometheus/Grafana</text><text x="820" y="84" text-anchor="middle">Great Expectations</text><text x="820" y="106" text-anchor="middle">Kafka UI / Burrow</text></g></svg></div>
+
+<h2>수집 · 버퍼</h2>
+<div class="card toolcard"><h3>Apache Kafka</h3><span class="tag">분산 로그</span><span class="tag">사실상 표준</span>
+<p><b>무엇:</b> 이벤트를 파티션 단위 로그 파일로 저장하고, 여러 컨슈머 그룹이 각자의 offset으로 읽게 해주는 플랫폼. 처리량은 브로커 1대당 수십만~수백만 msg/s 수준.</p>
+<p><b>왜 광고에서:</b> 노출/클릭이 초당 수십만 건 몰려도 광고 서버는 Kafka에만 쓰면 되고(빠른 append), 하류(집계/정산/ML)가 느려도 데이터를 잃지 않는다. 같은 데이터를 실시간 집계·배치 적재·부정 탐지가 <b>독립적으로 각자 읽을</b> 수 있다.</p>
+<p><b>백엔드 비유:</b> "MySQL binlog를 여러 소비자가 구독하는 구조"의 범용 버전. RabbitMQ와 달리 소비해도 지워지지 않는다.</p>
+<p><b>주의:</b> 파티션 수는 늘릴 수 있지만 줄일 수 없고, 늘리면 키→파티션 매핑이 바뀐다. 처음에 여유 있게 잡을 것(예: 목표 처리량 ÷ 컨슈머 1대 처리량 × 여유).</p>
+<p><b>대안:</b> Pulsar(스토리지/서빙 분리), AWS Kinesis, GCP Pub/Sub(완전관리형), Redpanda(Kafka 호환, C++).</p></div>
+<div class="card toolcard"><h3>Debezium (CDC)</h3><span class="tag">변경 데이터 캡처</span>
+<p><b>무엇:</b> MySQL/PostgreSQL의 binlog를 읽어 변경분을 Kafka 이벤트로 내보내는 도구.</p>
+<p><b>왜:</b> 캠페인 예산·상태 같은 OLTP 마스터 데이터를 파이프라인에 동기화할 때, 애플리케이션에서 이중 쓰기(DB+Kafka)를 하면 한쪽만 실패하는 불일치가 생긴다. CDC는 DB를 단일 진실로 삼는다.</p>
+<p><b>백엔드 비유:</b> Transactional Outbox 패턴을 인프라가 대신 해주는 것.</p></div>
+<div class="card toolcard"><h3>Schema Registry (Confluent / Apicurio)</h3>
+<p><b>무엇:</b> Avro/Protobuf 스키마를 버전 관리하고, 호환성 규칙(예: BACKWARD)을 강제하는 서비스. 메시지에는 스키마 ID만 붙는다.</p>
+<p><b>왜:</b> 앱 팀이 필드를 지우거나 타입을 바꿔 하류 잡 수십 개가 한꺼번에 깨지는 사고를 배포 시점에 차단.</p>
+<p><b>백엔드 비유:</b> API 계약(OpenAPI) + 계약 테스트.</p></div>
+
+<h2>처리 엔진</h2>
+<div class="card toolcard"><h3>Apache Flink</h3><span class="tag">진짜 스트리밍</span>
+<p><b>무엇:</b> 이벤트를 하나씩 도착하는 즉시 처리하는 분산 스트림 엔진. event time, 워터마크, 상태, 체크포인트가 1급 개념.</p>
+<p><b>왜 광고에서:</b> 초 단위 지연의 예산 소진 집계(pacing), 빈도 제한, 부정 클릭 탐지처럼 낮은 지연 + 정확한 상태가 필요한 곳.</p>
+<p><b>백엔드 비유:</b> "스레드마다 로컬 상태(Map)를 가진 워커"에 장애 복구(스냅샷)를 얹은 것. 상태가 큰 경우 RocksDB에 둔다.</p>
+<p><b>주의:</b> 상태가 무한히 커지지 않도록 TTL을 설정하고, 병렬도를 바꿀 때는 savepoint를 사용.</p></div>
+<div class="card toolcard"><h3>Apache Spark (Structured Streaming 포함)</h3><span class="tag">배치 강자</span>
+<p><b>무엇:</b> 대용량 데이터를 클러스터에서 병렬 처리하는 엔진. 배치(DataFrame/SQL)가 주력이고, Structured Streaming은 작은 배치(micro-batch)를 반복하는 방식(수 초 지연).</p>
+<p><b>왜:</b> 하루치 수십 TB 로그를 읽어 정산·리포트·ML 피처를 만드는 일. 스트림도 지연 요구가 수 초~분이면 같은 코드(SQL)로 처리 가능해 팀 학습 비용이 낮다.</p>
+<p><b>백엔드 비유:</b> "분산 환경에서 도는 거대한 SQL/스트림 API". 단일 JVM의 stream().groupBy()가 클러스터로 확장된 것.</p></div>
+<div class="card toolcard"><h3>Kafka Streams / ksqlDB</h3>
+<p><b>무엇:</b> 별도 클러스터 없이 애플리케이션(JVM 라이브러리) 안에서 Kafka를 읽고 상태 기반 처리를 하는 경량 스트림 처리기.</p>
+<p><b>왜:</b> 인프라 부담 없이 간단한 변환/집계를 마이크로서비스처럼 배포하고 싶을 때. 대신 복잡한 윈도우/대규모 상태는 Flink가 유리.</p></div>
+
+<h2>저장 · 조회</h2>
+<div class="card toolcard"><h3>S3 + Parquet (Data Lake)</h3>
+<p><b>무엇:</b> 객체 스토리지에 컬럼 포맷 파일을 <code>dt=2026-10-08/hour=10/</code> 같은 디렉터리로 쌓는 저장소.</p>
+<p><b>왜:</b> 가장 싸고(TB당 월 몇 만원), 사실상 무한 확장. 원본 이벤트를 영구 보관해 "언제든 다시 계산"할 수 있는 최후의 보루.</p>
+<p><b>주의:</b> 작은 파일이 수백만 개 쌓이면 느려진다(small files 문제) → 주기적 compaction.</p></div>
+<div class="card toolcard"><h3>Apache Iceberg / Delta Lake / Hudi</h3><span class="tag">테이블 포맷</span>
+<p><b>무엇:</b> 레이크의 파일들 위에 "테이블"이라는 메타데이터 층을 얹어 ACID 트랜잭션, UPDATE/DELETE, 스키마 진화, 시점 조회(time travel)를 제공.</p>
+<p><b>왜:</b> 정산 배치가 중간에 실패해도 반쪽짜리 결과가 보이지 않는다(커밋 시점에만 새 스냅샷 노출). 개인정보 삭제 요청(GDPR)도 처리 가능.</p>
+<p><b>백엔드 비유:</b> 파일시스템 위의 "트랜잭션 로그(WAL)와 MVCC".</p></div>
+<div class="card toolcard"><h3>ClickHouse</h3><span class="tag">실시간 OLAP</span>
+<p><b>무엇:</b> 컬럼 지향 분석 DB. 수십억 행의 GROUP BY를 초 단위로 응답. SQL을 그대로 사용.</p>
+<p><b>왜 광고에서:</b> "캠페인×날짜×매체별 노출/클릭/비용" 리포트처럼 차원 조합이 많은 집계 조회를 광고주 대시보드에 직접 서빙.</p>
+<p><b>주의:</b> 행 단위 UPDATE/단건 조회·트랜잭션은 약하다 → 마스터 데이터는 MySQL에 둔다. 정렬 키(ORDER BY)와 파티션 키 설계가 성능의 전부.</p>
+<p><b>대안:</b> Apache Druid(시계열 사전 집계, rollup), Apache Pinot(사용자 대면 분석), StarRocks.</p></div>
+<div class="card toolcard"><h3>BigQuery / Snowflake / Redshift</h3><span class="tag">클라우드 DW</span>
+<p><b>무엇:</b> 서버 관리 없이 SQL만 쓰는 관리형 데이터 웨어하우스. 스캔한 데이터량 또는 사용 시간만큼 과금.</p>
+<p><b>왜:</b> 분석가/PM이 직접 SQL로 탐색하고, ELT 변환(dbt)을 돌리는 중심 저장소.</p>
+<p><b>주의:</b> 파티션/클러스터링 없이 전체 스캔하면 비용이 폭증 → partition pruning이 곧 돈.</p></div>
+<div class="card toolcard"><h3>Trino / Presto</h3>
+<p><b>무엇:</b> 저장소를 옮기지 않고 S3, Hive, MySQL 등 여러 소스에 같은 SQL을 날리는 분산 쿼리 엔진.</p></div>
+<div class="card toolcard"><h3>Redis / Aerospike</h3><span class="tag">저지연 키-값</span>
+<p><b>무엇:</b> 메모리 기반 KV 저장소. 광고 서버가 요청 경로(수 ms)에서 사용자별 빈도 카운터, 남은 예산, 캠페인 설정을 읽는다.</p>
+<p><b>왜:</b> 스트림 잡이 계산한 "현재 소진액"을 광고 서버로 되먹임하는 통로(pacing). OLAP은 수백 ms~초라 요청 경로에 부적합.</p></div>
+
+<h2>오케스트레이션 · 변환</h2>
+<div class="card toolcard"><h3>Apache Airflow</h3><span class="tag">워크플로우 스케줄러</span>
+<p><b>무엇:</b> 작업들의 의존성(DAG)과 실행 시각을 코드(Python)로 정의하고, 실패 재시도·백필·이력 관리를 해주는 스케줄러.</p>
+<p><b>왜:</b> "01:00에 어제 로그 적재 → 02:00 집계 → 03:00 정산 → 완료 후 알림" 같은 파이프라인을 신뢰성 있게 운영.</p>
+<p><b>백엔드 비유:</b> 의존성이 있는 cron + 상태 추적 UI. 핵심 원칙은 <b>태스크를 멱등하게</b> 만들어 재실행을 안전하게 하는 것.</p>
+<p><b>대안:</b> Dagster(자산 중심), Prefect.</p></div>
+<div class="card toolcard"><h3>dbt</h3>
+<p><b>무엇:</b> DW 안에서 SQL SELECT 문을 모델(테이블)로 관리하고, 테스트·문서·의존성 그래프를 자동화하는 ELT 변환 도구.</p>
+<p><b>백엔드 비유:</b> SQL을 위한 빌드 시스템 + 단위 테스트.</p></div>
+
+<h2>개인정보 보호 (Privacy)</h2>
+<p class="mut">모듈 1의 8절(분리 구조), 모듈 2의 10절(Kafka), 모듈 3의 10절(프라이버시 게이트)에서 쓰는 도구들입니다. 특정 제품보다 <b>역할</b>을 먼저 보세요.</p>
+<div class="card toolcard"><h3>KMS / HSM / Vault</h3><span class="tag">키 관리</span>
+<p><b>무엇:</b> 암호화·HMAC 비밀키를 생성·보관·회전하고 사용 권한과 이력을 관리하는 서비스(AWS KMS, GCP Cloud KMS, HashiCorp Vault, 하드웨어 HSM).</p>
+<p><b>왜:</b> ad_key를 만드는 비밀키가 설정 파일이나 코드에 있으면 누구나 같은 키로 결합할 수 있습니다. 수집 게이트웨이의 서비스 계정만 키를 쓰게 하고, 사용 이력을 감사합니다.</p>
+<p><b>백엔드 비유:</b> DB 비밀번호를 Secret Manager에 두는 것의 "암호 연산 버전". 키 자체를 꺼내지 않고 KMS에 연산을 요청하는 방식도 있습니다.</p></div>
+<div class="card toolcard"><h3>동의 관리 플랫폼 (CMP)</h3><span class="tag">동의</span>
+<p><b>무엇:</b> 이용자의 동의·거부를 받는 화면과 그 이력(버전, 시각, 범위)을 저장하고 API/이벤트로 전파하는 시스템. 상용 솔루션도 있고, 앱 서비스라면 자체 구현도 흔합니다.</p>
+<p><b>파이프라인 연결:</b> 동의 변경을 <code>ad.consent.v1</code> 같은 이벤트로 발행 → 스트림 게이트·광고 서버·배치가 구독. iOS ATT 결과, Android 광고 ID 옵트아웃 여부도 함께 기록합니다.</p></div>
+<div class="card toolcard"><h3>PII 탐지: Microsoft Presidio, Amazon Macie, Google Cloud DLP(Sensitive Data Protection)</h3><span class="tag">탐지·마스킹</span>
+<p><b>무엇:</b> 텍스트·테이블·스토리지에서 이메일, 전화번호, 카드번호 같은 개인정보 패턴을 찾아내고 마스킹하는 도구. Presidio는 오픈소스 라이브러리, Macie는 S3 스캔, Cloud DLP는 GCP 관리형.</p>
+<p><b>왜:</b> 스키마 규칙을 피해 자유 텍스트 필드(검색어, URL 파라미터, 에러 메시지)로 개인정보가 들어오는 경우를 잡습니다. 스트림 게이트의 <code>containsPII()</code>나 레이크 정기 스캔에 씁니다. 한국 전화번호·주민번호 패턴은 커스텀 규칙을 추가해야 합니다.</p></div>
+<div class="card toolcard"><h3>접근 통제·데이터 카탈로그: Apache Ranger, Lake Formation, Unity Catalog, DataHub</h3><span class="tag">권한·분류</span>
+<p><b>무엇:</b> 테이블·컬럼 단위 권한, 컬럼 태깅(PII 등급), 접근 감사, 데이터 계보(lineage)를 관리합니다.</p>
+<p><b>왜:</b> "어떤 컬럼이 개인정보인지, 누가 읽었는지, 어디서 왔는지"에 답할 수 있어야 분리 원칙을 증명하고 사고 시 영향 범위를 파악할 수 있습니다.</p></div>
+<div class="card toolcard"><h3>행 단위 삭제가 되는 테이블 포맷 (Iceberg / Delta / Hudi)</h3><span class="tag">삭제 대응</span>
+<p><b>무엇:</b> 레이크 파일 위에서 <code>DELETE FROM events WHERE ad_key IN (...)</code> 같은 행 단위 삭제를 트랜잭션으로 지원합니다.</p>
+<p><b>왜:</b> 옵트아웃·삭제 요청을 레이크까지 반영하려면 필요합니다. 단, 이전 스냅샷(time travel)과 삭제 표시 파일이 남으므로 <b>스냅샷 만료·compaction</b>까지 해야 물리적으로 사라집니다.</p></div>
+
+<h2>운영 · 품질</h2>
+<div class="card toolcard"><h3>Prometheus + Grafana, Kafka UI, Burrow</h3>
+<p>파이프라인 건강도 지표: <b>consumer lag</b>, 처리량, 잡 체크포인트 소요시간, 배치 성공률, 데이터 신선도(freshness). 가장 먼저 걸어야 할 알람은 "lag이 N분 이상 증가".</p></div>
+<div class="card toolcard"><h3>Great Expectations / Soda / dbt tests</h3>
+<p>"클릭 수 ≤ 노출 수", "cost_micros ≥ 0", "event_id 중복 0" 같은 데이터 품질 규칙을 자동 검사해 잘못된 데이터가 리포트와 과금으로 흘러가기 전에 차단.</p></div>
+
+<h2>선택 가이드 (자주 하는 질문)</h2>
+<div class="tbl"><table><tr><th>질문</th><th>권장 시작점</th><th>이유</th></tr>
+<tr><td>팀이 작고 지연 허용이 분 단위</td><td>Kafka → Spark → ClickHouse/BigQuery</td><td>한 엔진(Spark/SQL)으로 배치+스트림, 학습 비용 최소</td></tr>
+<tr><td>초 단위 pacing, 부정 탐지</td><td>Kafka → Flink → Redis</td><td>낮은 지연 + 상태 + event time 제어</td></tr>
+<tr><td>광고주 대시보드(사용자 대면)</td><td>ClickHouse / Druid / Pinot</td><td>수백 ms 응답의 다차원 집계 동시 요청 처리</td></tr>
+<tr><td>정산·확정 리포트</td><td>Iceberg 위 Spark 배치 + Airflow</td><td>멱등 파티션 덮어쓰기, 재처리 용이</td></tr>
+<tr><td>서버 운영 인력이 없다</td><td>Kinesis/PubSub + Dataflow/Glue + BigQuery</td><td>완전관리형으로 인프라 부담 제거(비용↑)</td></tr></table></div>
+</main>
+<script src="glossary.js"></script><script src="site.js"></script></body></html>

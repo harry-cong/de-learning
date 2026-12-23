@@ -1,0 +1,12 @@
+# OS/에디터
+.DS_Store
+*.swp
+.vscode/
+.idea/
+# 빌드 산출물 (CI에서 생성)
+_site/
+# 로컬 환경·비밀
+.env
+.env.*
+node_modules/
+*.log

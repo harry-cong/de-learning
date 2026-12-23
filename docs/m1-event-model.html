@@ -1,0 +1,291 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>M1 이벤트 모델링</title><link rel="stylesheet" href="style.css"></head><body>
+<main data-gloss>
+<h1>모듈 1. 이벤트 모델링</h1>
+<div class="card tip"><b>이 모듈의 목표</b> ① "상태 저장"과 "이벤트 저장"의 차이를 설명할 수 있다 ② 광고 퍼널의 이벤트가 어디서 생기는지 그릴 수 있다 ③ 중복 제거·조인·재처리가 가능한 이벤트 스키마와 ID를 설계할 수 있다 ④ 회원 개인정보와 광고 행태 데이터를 분리하는 구조와 프로세스를 설명할 수 있다.</div>
+<div class="card"><b>목차</b><div class="toc">1. 상태 vs 이벤트<br>2. 광고 퍼널과 이벤트 발생 위치<br>3. 이벤트 스키마 설계<br>4. ID 설계 (event_id / request_id / click_id)<br>5. 시간 필드 3종<br>6. 조인과 어트리뷰션<br>7. 금액은 정수로<br>8. 개인정보와 광고 데이터 분리 ★<br>9. 스키마 진화<br>10. 지표 정의 합의<br>11. 체크리스트 & 퀴즈</div></div>
+
+<h2>1. 상태(State) 대신 사실(Fact)을 저장한다</h2>
+<p>백엔드 개발자는 보통 "현재 상태"를 저장합니다. 예를 들어 캠페인의 소진액을 <code>UPDATE campaign SET spent = spent + 350 WHERE id = 42</code>로 갱신하죠. 이 방식은 "지금 얼마 썼나"에는 답하지만, 다음 질문에는 답하지 못합니다.</p>
+<ul><li>어제 오후 3시에는 얼마였나? (시점 조회)</li><li>이 금액은 어느 클릭들의 합인가? (근거 추적)</li><li>부정 클릭을 뒤늦게 찾았는데 그만큼만 빼고 다시 계산할 수 있나? (재계산)</li></ul>
+<p>데이터 엔지니어링은 발상을 뒤집어, <b>일어난 사실을 불변 이벤트로 append-only 기록</b>하고 상태와 집계는 그 이벤트에서 <b>파생</b>시킵니다. DB의 binlog/WAL, 은행의 거래 원장과 같은 사고방식입니다.</p>
+<div class="svgw"><svg viewBox="0 0 900 230" role="img" aria-label="상태 저장 vs 이벤트 저장"><defs><marker id="a1" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0L9,4.5L0,9z" fill="#888"/></marker></defs>
+<text x="10" y="20" font-weight="bold">A. 상태 저장 (OLTP 방식) — 과거가 사라진다</text>
+<g class="bt" stroke-width="2"><rect x="10" y="35" width="130" height="50" rx="8" fill="#fde68a" stroke="#d97706"/><text x="75" y="65" text-anchor="middle">spent = 0</text>
+<rect x="200" y="35" width="130" height="50" rx="8" fill="#fde68a" stroke="#d97706"/><text x="265" y="65" text-anchor="middle">spent = 350</text>
+<rect x="390" y="35" width="130" height="50" rx="8" fill="#fde68a" stroke="#d97706"/><text x="455" y="65" text-anchor="middle">spent = 700</text></g>
+<g stroke="#888" stroke-width="2" marker-end="url(#a1)"><path d="M140 60H198"/><path d="M330 60H388"/></g>
+<text x="145" y="52" class="mut">+350</text><text x="335" y="52" class="mut">+350</text>
+<text x="560" y="55">← 지금 값만 남음. "왜 700인가?"는 알 수 없음</text>
+<text x="10" y="125" font-weight="bold">B. 이벤트 저장 — 모든 사실이 남고, 값은 계산한다</text>
+<g class="bt" stroke-width="1.5"><rect x="10" y="140" width="100" height="62" rx="6" fill="#dbeafe" stroke="#2563eb"/><text x="60" y="162" text-anchor="middle">click e-001</text><text x="60" y="180" text-anchor="middle">+350 (10:01)</text>
+<rect x="125" y="140" width="100" height="62" rx="6" fill="#dbeafe" stroke="#2563eb"/><text x="175" y="162" text-anchor="middle">click e-002</text><text x="175" y="180" text-anchor="middle">+350 (10:02)</text>
+<rect x="240" y="140" width="100" height="62" rx="6" fill="#fecaca" stroke="#dc2626"/><text x="290" y="162" text-anchor="middle">click e-003</text><text x="290" y="180" text-anchor="middle">봇으로 판정</text></g>
+<text x="360" y="165">→ SUM(유효 클릭) = 700 &nbsp; (e-003 제외하고 언제든 재계산)</text>
+<text x="360" y="187" class="mut">→ 시점 조회, 근거 추적, 정정(보정 이벤트 추가) 모두 가능</text></svg></div>
+
+<div class="tbl"><table><tr><th></th><th>상태 저장 (OLTP)</th><th>이벤트 저장</th></tr>
+<tr><td>데이터</td><td>현재 값 (덮어씀)</td><td>일어난 일 (추가만)</td></tr>
+<tr><td>정정</td><td>UPDATE → 이력 소실</td><td>보정 이벤트 추가 → 이력 보존</td></tr>
+<tr><td>장애/버그</td><td>복구 어려움</td><td>로그를 replay하여 다시 계산</td></tr>
+<tr><td>분석</td><td>미리 정한 질문만</td><td>나중에 생긴 새 질문도 과거까지 적용</td></tr>
+<tr><td>비용</td><td>작음</td><td>저장량이 큼 (그래서 S3 같은 싼 저장소를 쓴다)</td></tr></table></div>
+<div class="card warn"><b>그렇다고 OLTP를 버리는 것은 아닙니다</b> 캠페인 설정·광고주 계정·예산 한도 같은 <b>마스터 데이터</b>는 여전히 MySQL(상태 저장)입니다. 이벤트 로그는 "하루 수십억 건 발생하는 사실"에 적용하고, 두 세계는 <a href="tools.html">CDC</a>로 연결합니다.</div>
+
+<h2>2. 광고 퍼널과 이벤트가 발생하는 위치</h2>
+<p>이벤트는 서로 <b>다른 시점, 다른 서버, 다른 주체</b>에서 생깁니다. 이 사실이 이후 모든 문제(조인, 지연, 중복)의 출발점입니다.</p>
+<div class="svgw"><svg viewBox="0 0 900 420" role="img" aria-label="광고 이벤트 시퀀스"><defs><marker id="a2" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0L9,4.5L0,9z" fill="#2563eb"/></marker></defs>
+<g class="bt" font-weight="bold" stroke-width="2"><rect x="20" y="8" width="130" height="30" rx="6" fill="#dbeafe" stroke="#2563eb"/><text x="85" y="28" text-anchor="middle">사용자 앱/SDK</text>
+<rect x="250" y="8" width="130" height="30" rx="6" fill="#fde68a" stroke="#d97706"/><text x="315" y="28" text-anchor="middle">광고 서버</text>
+<rect x="480" y="8" width="130" height="30" rx="6" fill="#dcfce7" stroke="#16a34a"/><text x="545" y="28" text-anchor="middle">Kafka</text>
+<rect x="710" y="8" width="170" height="30" rx="6" fill="#e9d5ff" stroke="#7c3aed"/><text x="795" y="28" text-anchor="middle">광고주 서버</text></g>
+<g stroke="#bbb" stroke-dasharray="4"><path d="M85 40V410"/><path d="M315 40V410"/><path d="M545 40V410"/><path d="M795 40V410"/></g>
+<g stroke="#2563eb" stroke-width="2" marker-end="url(#a2)"><path d="M85 70H312"/><path d="M315 100H88"/><path d="M85 140H312"/><path d="M315 180H542"/><path d="M85 235H312"/><path d="M315 265H542"/><path d="M795 330H548"/></g>
+<g font-size="12"><text x="95" y="64">① 광고 요청 (placement, 기기)</text><text x="95" y="94">② 광고 + request_id + 클릭 토큰 응답</text>
+<text x="95" y="134">③ 화면에 표시됨 → 노출 비콘</text><text x="325" y="174" font-weight="bold" fill="#16a34a">④ impression 이벤트 발행</text>
+<text x="95" y="229">⑤ 사용자가 광고 클릭 → 클릭 URL</text><text x="325" y="259" font-weight="bold" fill="#16a34a">⑥ click 이벤트 발행 + 302 리다이렉트</text>
+<text x="560" y="324">⑧ 광고주 서버가 "구매 완료"를 클릭 토큰과 함께 통지</text></g>
+<text x="95" y="300" class="mut">⑦ 광고주 앱/사이트로 이동 (며칠 후 구매...)</text>
+<text x="560" y="350" font-weight="bold" fill="#16a34a">conversion 이벤트 (클릭 후 수 시간~수 일 뒤)</text>
+<text x="20" y="395" class="mut">핵심: ②에서 발급한 request_id/토큰이 ④⑥⑧까지 이어져야 퍼널이 연결된다. 비콘(③)과 클릭(⑤)은 클라이언트가 보내므로 유실·지연·중복 가능.</text></svg></div>
+
+<h3>이벤트별 특징</h3>
+<div class="tbl"><table><tr><th>이벤트</th><th>발생 주체</th><th>과금 단위</th><th>특징 · 위험</th></tr>
+<tr><td>ad_request / bid</td><td>광고 서버</td><td>—</td><td>가장 많음(수십 배). 샘플링해서 저장하는 경우도 많음</td></tr>
+<tr><td>impression</td><td>SDK 비콘 또는 서버</td><td>CPM</td><td>"실제로 보였는가"(viewability) 기준에 따라 정의가 달라짐. 비콘 중복 전송 흔함</td></tr>
+<tr><td>click</td><td>클릭 리다이렉트 서버</td><td>CPC</td><td>더블클릭·봇 → 중복/부정 클릭 필터가 반드시 필요</td></tr>
+<tr><td>conversion</td><td>광고주 서버/MMP</td><td>CPA</td><td>수 일 뒤 도착, 광고주 측 오류·재전송 많음 → 가장 늦게 확정</td></tr></table></div>
+
+<h2>3. 이벤트 스키마 설계</h2>
+<p>모든 이벤트에 공통으로 붙는 <b>봉투(envelope)</b>와 이벤트별 <b>본문(payload)</b>을 분리하면 파이프라인의 공통 코드(중복 제거, 지연 처리, 라우팅)를 하나로 쓸 수 있습니다.</p>
+<pre>{
+  // ── envelope: 모든 이벤트 공통 (파이프라인이 이해하는 부분)
+  "event_id":    "01JA7K3Z6Q8X5V0M9R2T4WBNHC",   // 고유 ID (ULID/UUIDv7)
+  "event_type":  "click",                         // impression | click | conversion ...
+  "schema_ver":  3,                               // 스키마 버전
+  "event_ts":    "2026-10-08T10:00:05.900Z",      // 발생 시각 (클라이언트/서버 기준, UTC)
+  "recv_ts":     "2026-10-08T10:00:06.120Z",      // 수집 서버가 받은 시각
+  "request_id":  "r-9f2c1a",                      // 퍼널 조인 키
+  "source":      "click-redirector-3",            // 어느 서버가 만들었나 (디버깅)
+
+  // ── payload: 이벤트별 내용
+  "campaign_id": 42, "ad_id": 777, "placement": "app_home",
+  "ad_key":      "Qm9xR2tWc1p…",                  // 가명 광고 키 (ADID 원본·회원 ID 아님, 8절)
+  "consent":     {"ad_personalization": true, "version": "2026-09-01"},
+  "cost_micros": 350000000,                       // 정수! 원/센트×1,000,000
+  "currency":    "KRW"
+}</pre>
+<div class="card tip"><b>설계 원칙</b><br>
+• <b>이벤트는 자기완결적</b>으로: 하류에서 조인 없이도 분석 가능한 핵심 차원(campaign_id 등)을 click에도 복사해 둔다. 조인은 비싸고 유실 위험이 있다.<br>
+• <b>가공하지 말고 기록</b>: 원본 이벤트(raw)는 건드리지 않고 보관, 정제본(cleaned)을 별도 단계에서 만든다.<br>
+• <b>이름과 단위를 일관</b>되게: <code>_ts</code>는 UTC ISO-8601, <code>_micros</code>는 정수, boolean은 <code>is_</code> 접두사.<br>
+• <b>널(null)의 의미</b>를 정의: "값 없음"과 "알 수 없음"을 구분하거나 기본값 규칙을 문서화.</div>
+
+<h2>4. ID 설계: 누가 무엇을 식별하는가</h2>
+<p>ID가 세 종류인 이유는 해결하는 문제가 다르기 때문입니다.</p>
+<div class="svgw"><svg viewBox="0 0 900 240" role="img" aria-label="ID 흐름"><defs><marker id="a3" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0L9,4.5L0,9z" fill="#888"/></marker></defs>
+<g class="bt" stroke-width="2"><rect x="20" y="20" width="250" height="75" rx="10" fill="#dbeafe" stroke="#2563eb"/><text x="145" y="45" text-anchor="middle" font-weight="bold">impression</text><text x="145" y="65" text-anchor="middle">event_id = e-001</text><text x="145" y="83" text-anchor="middle">request_id = r-9f2</text>
+<rect x="320" y="20" width="250" height="75" rx="10" fill="#fde68a" stroke="#d97706"/><text x="445" y="45" text-anchor="middle" font-weight="bold">click</text><text x="445" y="65" text-anchor="middle">event_id = e-002 (새 ID)</text><text x="445" y="83" text-anchor="middle">request_id = r-9f2 (이어받음)</text>
+<rect x="620" y="20" width="260" height="75" rx="10" fill="#dcfce7" stroke="#16a34a"/><text x="750" y="45" text-anchor="middle" font-weight="bold">conversion</text><text x="750" y="65" text-anchor="middle">event_id = e-003 (새 ID)</text><text x="750" y="83" text-anchor="middle">request_id = r-9f2 (토큰으로 복원)</text></g>
+<g stroke="#888" stroke-width="2" marker-end="url(#a3)"><path d="M270 58H318"/><path d="M570 58H618"/></g>
+<text x="20" y="130" font-weight="bold">event_id</text><text x="110" y="130">이벤트 1건을 식별 → <tspan font-weight="bold">중복 제거(dedup)</tspan>. 같은 클릭이 두 번 전송돼도 같은 event_id.</text>
+<text x="20" y="158" font-weight="bold">request_id</text><text x="110" y="158">광고 요청 1회를 식별 → <tspan font-weight="bold">퍼널 조인</tspan>. 노출·클릭·전환이 같은 값을 공유.</text>
+<text x="20" y="186" font-weight="bold">ad_key</text><text x="110" y="186">기기를 <tspan font-weight="bold">가명으로</tspan> 식별 → 빈도 제한, 도달(reach), 어트리뷰션. ADID 원본이 아님(8절).</text>
+<text x="20" y="220" class="mut">※ event_id는 "클라이언트가 생성"해야 재전송 시에도 같은 값이 유지됩니다. 서버가 수신할 때 새로 만들면 dedup에 쓸 수 없습니다.</text></svg></div>
+<div class="card warn"><b>event_id를 어디서 만들까?</b> 서버 수신 시점에 생성하면 클라이언트 재시도로 도착한 같은 클릭에 서로 다른 ID가 붙어 중복 제거가 불가능합니다. <b>이벤트를 처음 만드는 쪽(SDK/클릭 서버)</b>에서 만들어야 합니다. 정렬이 필요하면 시간이 앞에 들어가는 ULID/UUIDv7을 사용하세요(인덱스 locality도 좋음).</div>
+
+<h2>5. 시간 필드는 세 개</h2>
+<div class="svgw"><svg viewBox="0 0 900 150" role="img" aria-label="시간 3종"><defs><marker id="a4" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0L9,4.5L0,9z" fill="#888"/></marker></defs>
+<line x1="20" y1="70" x2="880" y2="70" stroke="#888" stroke-width="2" marker-end="url(#a4)"/>
+<g class="bt"><circle cx="120" cy="70" r="9" fill="#2563eb"/><circle cx="470" cy="70" r="9" fill="#d97706"/><circle cx="780" cy="70" r="9" fill="#16a34a"/></g>
+<text x="120" y="45" text-anchor="middle" font-weight="bold">event_ts</text><text x="120" y="102" text-anchor="middle">10:00:50</text><text x="120" y="120" text-anchor="middle" class="mut">사용자가 클릭한 시각</text>
+<text x="470" y="45" text-anchor="middle" font-weight="bold">recv_ts</text><text x="470" y="102" text-anchor="middle">10:03:10</text><text x="470" y="120" text-anchor="middle" class="mut">수집 서버 도착 (오프라인 후 전송)</text>
+<text x="780" y="45" text-anchor="middle" font-weight="bold">processing</text><text x="780" y="102" text-anchor="middle">10:03:12</text><text x="780" y="120" text-anchor="middle" class="mut">스트림 잡이 처리한 시각</text></svg></div>
+<ul><li><b>집계의 기준은 event time</b>. recv_ts는 지연 분석과 클라이언트 시계 오류 보정에 사용합니다.</li>
+<li>모바일 기기 시계는 틀릴 수 있어(수 분~수 년) <code>event_ts</code>를 그대로 믿으면 안 됩니다. 흔한 보정: <code>event_ts_adjusted = recv_ts − (client_send_ts − event_ts)</code>.</li>
+<li>모든 시각은 <b>UTC</b>로 저장하고, 리포트 시간대 변환은 조회 시점에 합니다. (광고주별 시간대로 "일" 경계가 다름!)</li></ul>
+
+<h2>6. 조인과 어트리뷰션</h2>
+<p>"캠페인 단위 CTR"은 <code>click 수 ÷ impression 수</code>를 <b>각각 따로 집계</b>해도 구할 수 있어 조인이 필요 없습니다. 조인이 <b>필수</b>인 경우는 아래와 같습니다.</p>
+<div class="tbl"><table><tr><th>필요한 분석</th><th>조인이 필요한 이유</th></tr>
+<tr><td>placement·소재(creative)·입찰가별 CTR</td><td>이 차원은 impression에만 있다 (click에 복사하지 않았다면)</td></tr>
+<tr><td>클릭→전환 어트리뷰션</td><td>전환 이벤트에는 클릭의 캠페인/소재 정보가 없다</td></tr>
+<tr><td>부정 클릭 검증</td><td>"유효한 노출이 선행되지 않은 클릭"은 무효</td></tr>
+<tr><td>클릭까지 걸린 시간(time-to-click)</td><td>두 이벤트의 시각 차이가 필요</td></tr></table></div>
+<h3>어트리뷰션 예시</h3>
+<pre>-- 전환을 가장 최근 클릭(last-click)에 7일 윈도우 안에서 귀속
+SELECT cv.event_id AS conv_id, cl.campaign_id, cl.ad_id
+FROM conversion cv
+JOIN click cl
+  ON cl.request_id = cv.request_id            -- 토큰으로 직접 매칭
+ AND cv.event_ts BETWEEN cl.event_ts AND cl.event_ts + INTERVAL 7 DAY;</pre>
+<ul><li>전환이 클릭 <b>며칠 뒤</b> 도착하므로 최근 7일의 CVR은 계속 올라갑니다(과소 집계). 리포트에 "확정 전" 표시가 필요한 이유입니다 → 모듈 3의 지연 이벤트와 같은 문제.</li>
+<li>어트리뷰션 모델(last-click, first-click, 선형 분배, 노출 기반 view-through)은 <b>비즈니스 합의</b>이며 코드가 아닙니다. 모델 변경 시 과거 결과를 다시 계산해야 하므로 원본 이벤트 보존이 중요합니다.</li></ul>
+
+<h2>7. 금액은 정수로</h2>
+<ul><li><code>0.1 + 0.2 = 0.30000000000000004</code>. 수십억 건을 합산하면 오차가 누적되어 정산이 안 맞습니다. <code>cost_micros</code>(1,000,000배 정수)와 통화 코드를 함께 저장합니다.</li>
+<li>환율 변환은 이벤트에 하지 말고, 정산 시점에 "어느 날짜 환율을 썼는지"와 함께 별도 테이블로 기록합니다.</li></ul>
+
+<h2>8. 개인정보와 광고 데이터의 분리 — 구조와 프로세스</h2>
+<p>"회원정보와 광고 ID(ADID)를 함께 수집하면 광고에 써도 되는가?"는 광고 플랫폼 설계의 첫 질문입니다. 실무 원칙을 한 줄로 요약하면 다음과 같습니다.</p>
+<div class="card tip"><b>핵심 원칙</b> 광고(행태) 데이터 파이프라인에는 <b>이름·연락처·이메일·CI·회원 ID 같은 직접 식별자를 넣지 않는다.</b> ADID 같은 기기 식별자도 <b>원본이 아니라 가명 키(ad_key)로 바꿔서</b> 다룬다. 회원정보와의 결합은 "절대 불가"라기보다, <b>별도의 명시적 동의와 분리된 통제 절차가 있을 때만, 필요한 최소 속성만</b> 허용하는 예외 경로로 설계한다.</div>
+<div class="card warn"><b>법·정책 배경 (요약, 반드시 법무·개인정보보호책임자와 확인)</b><br>
+• <b>개인정보보호법</b>: 수집 목적 범위 내 이용, 최소 수집. 2020년 개정으로 도입된 <b>가명정보</b>는 통계 작성·과학적 연구·공익적 기록보존 목적에 한해 동의 없이 처리할 수 있고, 추가정보(복원 키)를 분리 보관해야 하며 재식별이 금지됩니다. 서로 다른 처리자 간 가명정보 결합은 결합전문기관을 거쳐야 합니다. 맞춤형 광고 집행 자체를 이 특례로 처리하기는 어렵다는 해석이 일반적이므로, 광고 활용은 보통 <b>고지·동의·거부권(옵트아웃)</b>을 근거로 설계합니다.<br>
+• <b>맞춤형 광고 관련 정부 가이드라인</b>(방통위·행안부의 온라인 맞춤형 광고 개인정보보호 가이드라인 및 이후 개인정보보호위원회 지침): 행태정보 수집 사실 고지, 이용자가 거부할 수단 제공, 민감한 행태정보 이용 제한, 아동에 대한 보호 조치 등을 요구합니다.<br>
+• <b>OS 정책</b>: iOS는 사용자가 ATT 추적 허용을 하지 않으면 IDFA가 0으로 반환되고, Android는 사용자가 광고 ID를 삭제(옵트아웃)하면 0으로 반환됩니다. 사용자는 광고 ID를 언제든 재설정할 수 있습니다.<br>
+• <b>ADID도 개인정보로 취급하라</b>: ADID 단독으로는 누구인지 알 수 없어 보여도, 회원정보 등과 <b>쉽게 결합할 수 있으면</b> 개인정보로 판단될 수 있습니다. 설계는 처음부터 "개인정보(가명 처리 대상)"로 가정하는 것이 안전합니다.<br>
+<span class="mut">※ 이 자료는 기술 설계 관점의 일반론이며 법률 자문이 아닙니다. 서비스·국가(GDPR 등)별 요건은 법무 검토를 받으세요.</span></div>
+
+<h3>8.1 데이터 분류: 무엇을 광고 파이프라인에 들여도 되나</h3>
+<div class="tbl"><table><tr><th>분류</th><th>예</th><th>광고 파이프라인 반입</th><th>처리 방법</th></tr>
+<tr><td>직접 식별자</td><td>이름, 전화번호, 이메일, 주소, CI/DI, 회원 ID(member_id)</td><td class="bad">❌ 금지</td><td>회원(서비스) 구역에만 존재</td></tr>
+<tr><td>기기·온라인 식별자</td><td>ADID/IDFA, 앱 설치 ID, 쿠키 ID, IP</td><td>⚠ 변환 후 반입</td><td>수집 게이트웨이에서 <b>ad_key로 가명처리</b>, 원본 미저장. IP는 절삭 후 지역(시/도)만</td></tr>
+<tr><td>행태정보</td><td>노출·클릭·전환, 앱 내 이벤트, 콘텐츠 카테고리</td><td class="ok">✅ 허용</td><td>ad_key와 함께, 고지·동의 범위 안에서</td></tr>
+<tr><td>회원 속성</td><td>연령, 성별, 가입 경로</td><td>⚠ 별도 동의 시만</td><td>가명처리 구역을 거쳐 <b>구간화된 속성</b>(예: 30대)만 ad_key에 연결</td></tr>
+<tr><td>민감정보·민감 행태</td><td>건강·질병, 종교, 정치 성향, 성생활 등 및 이를 추정하는 세그먼트</td><td class="bad">❌ 타기팅 금지</td><td>세그먼트 분류 체계(taxonomy)에서 원천 차단</td></tr>
+<tr><td>아동(만 14세 미만)</td><td>아동 계정·아동 대상 앱의 행태</td><td class="bad">❌ 맞춤형 목적 수집 제외</td><td>연령 신호가 있으면 수집 게이트에서 맞춤형 경로 차단</td></tr></table></div>
+
+<h3>8.2 권장 아키텍처: 3개 구역으로 나눈다</h3>
+<p>백엔드 비유로는 "결제 카드번호를 PCI 구역에만 두고 나머지 시스템은 토큰만 다루는 구조"와 같습니다. 회원정보와 광고 행태 데이터가 <b>물리적·권한적으로 다른 구역</b>에 있고, 둘 사이는 <b>한 방향·감사되는 관문 하나</b>로만 연결됩니다.</p>
+<div class="svgw"><svg viewBox="0 0 960 500" role="img" aria-label="개인정보 분리 아키텍처"><defs><marker id="p1" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0L9,4.5L0,9z" fill="#888"/></marker><marker id="p2" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0L9,4.5L0,9z" fill="#dc2626"/></marker></defs>
+<rect x="10" y="40" width="250" height="400" rx="14" fill="#fee2e2" stroke="#dc2626" stroke-width="2" stroke-dasharray="6"/>
+<rect x="300" y="40" width="300" height="400" rx="14" fill="#fef3c7" stroke="#d97706" stroke-width="2" stroke-dasharray="6"/>
+<rect x="640" y="40" width="310" height="400" rx="14" fill="#dcfce7" stroke="#16a34a" stroke-width="2" stroke-dasharray="6"/>
+<g class="bt" font-weight="bold"><text x="135" y="65" text-anchor="middle">A. 회원(서비스) 구역</text><text x="450" y="65" text-anchor="middle">B. 가명처리·동의 구역</text><text x="795" y="65" text-anchor="middle">C. 광고 데이터 구역</text></g>
+<g class="bt" font-size="12" stroke-width="1.5">
+<rect x="30" y="90" width="210" height="80" rx="8" fill="#fff" stroke="#dc2626"/><text x="135" y="112" text-anchor="middle" font-weight="bold">회원 DB</text><text x="135" y="132" text-anchor="middle">member_id, 이름, 연락처</text><text x="135" y="150" text-anchor="middle">이메일, CI, 생년월일</text>
+<rect x="30" y="200" width="210" height="60" rx="8" fill="#fff" stroke="#dc2626"/><text x="135" y="225" text-anchor="middle">서비스 API / CS / 결제</text><text x="135" y="243" text-anchor="middle">(운영 목적)</text>
+<rect x="320" y="90" width="260" height="70" rx="8" fill="#fff" stroke="#d97706"/><text x="450" y="112" text-anchor="middle" font-weight="bold">수집 게이트웨이 (Edge)</text><text x="450" y="130" text-anchor="middle">동의 확인 · ADID→ad_key 변환</text><text x="450" y="147" text-anchor="middle">IP 절삭 · 금지 필드 제거</text>
+<rect x="320" y="180" width="260" height="60" rx="8" fill="#fff" stroke="#d97706"/><text x="450" y="203" text-anchor="middle" font-weight="bold">동의 서비스 (CMP)</text><text x="450" y="222" text-anchor="middle">맞춤형 광고 동의/거부 이력</text>
+<rect x="320" y="260" width="260" height="80" rx="8" fill="#fff" stroke="#d97706"/><text x="450" y="282" text-anchor="middle" font-weight="bold">가명처리(토큰화) 서비스</text><text x="450" y="300" text-anchor="middle">HMAC 비밀키 = KMS/HSM 보관</text><text x="450" y="318" text-anchor="middle">member↔ad_key 매핑(동의자만)</text>
+<rect x="320" y="360" width="260" height="55" rx="8" fill="#fff" stroke="#d97706"/><text x="450" y="383" text-anchor="middle">감사 로그 · 접근 승인</text><text x="450" y="400" text-anchor="middle">(2인 승인, 정기 점검)</text>
+<rect x="660" y="90" width="270" height="55" rx="8" fill="#fff" stroke="#16a34a"/><text x="795" y="113" text-anchor="middle" font-weight="bold">Kafka (ad_key만)</text><text x="795" y="131" text-anchor="middle">click / impression / consent</text>
+<rect x="660" y="165" width="270" height="55" rx="8" fill="#fff" stroke="#16a34a"/><text x="795" y="188" text-anchor="middle">스트림 · 레이크 · OLAP</text><text x="795" y="206" text-anchor="middle">과금 · 리포트 · 세그먼트</text>
+<rect x="660" y="240" width="270" height="55" rx="8" fill="#fff" stroke="#16a34a"/><text x="795" y="263" text-anchor="middle">세그먼트 / 빈도 / pacing 상태</text><text x="795" y="281" text-anchor="middle">(Redis, 키=ad_key)</text>
+<rect x="660" y="315" width="270" height="55" rx="8" fill="#fff" stroke="#16a34a"/><text x="795" y="338" text-anchor="middle" font-weight="bold">광고 서버</text><text x="795" y="356" text-anchor="middle">요청 ADID→ad_key로 조회</text></g>
+<g class="bt" font-size="12"><rect x="300" y="0" width="120" height="30" rx="6" fill="#dbeafe" stroke="#2563eb"/><text x="360" y="20" text-anchor="middle">앱 SDK (ADID)</text></g>
+<g stroke="#888" stroke-width="2" fill="none" marker-end="url(#p1)"><path d="M370 30V88"/><path d="M580 125H658"/><path d="M450 160V178"/><path d="M795 145V163"/><path d="M795 220V238"/><path d="M795 295V313"/><path d="M580 300C620 300 620 205 658 200"/></g>
+<g stroke="#d97706" stroke-width="2" fill="none" stroke-dasharray="5" marker-end="url(#p1)"><path d="M240 130C280 130 280 290 318 290"/></g>
+<text x="30" y="300" font-size="12" style="fill:#b45309">↘ 별도 동의자만:</text><text x="30" y="318" font-size="12" style="fill:#b45309">구간화 속성 조회 (B가 호출)</text>
+<g stroke="#dc2626" stroke-width="3" fill="none"><path d="M135 442V462H795V442" stroke-dasharray="8"/><path d="M453 450l24 24M477 450l-24 24"/></g>
+<text x="480" y="492" font-size="12" fill="#dc2626" style="fill:#dc2626" text-anchor="middle">A ↔ C 직접 연결 금지 (DB 조인·복제·공유 계정 모두)</text>
+<text x="795" y="395" font-size="11" class="bt" text-anchor="middle">← B에서 (ad_key, 연령대)만 수신</text></svg></div>
+<ul>
+<li><b>A 구역</b>(회원/서비스)은 서비스 운영 목적의 개인정보만 다룹니다. 광고 팀 계정은 접근 권한이 없습니다.</li>
+<li><b>B 구역</b>(가명처리·동의)은 두 세계를 잇는 <b>유일한 관문</b>입니다. 가명처리 비밀키와 복원에 쓸 수 있는 매핑(추가정보)이 여기에만 있고, 모든 접근이 감사 로그에 남습니다.</li>
+<li><b>C 구역</b>(광고 데이터)은 <b>ad_key만</b> 압니다. Kafka, 레이크, OLAP, Redis, 백업까지 모두 이 원칙을 따릅니다. 여기서 회원 DB로 거꾸로 가는 경로는 없습니다(<b>단방향</b>).</li>
+<li>구역 분리는 "테이블을 나누는 것"이 아니라 <b>클라우드 계정·네트워크·IAM 역할·암호화 키</b>를 나누는 것입니다. 같은 DB 인스턴스의 다른 스키마는 분리가 아닙니다.</li></ul>
+
+<h3>8.3 가명 광고 키(ad_key) 만드는 법</h3>
+<pre>// 수집 게이트웨이(B 구역)에서만 실행. 비밀키는 KMS에서 받아 메모리에만 둔다.
+ad_key = base64url( HMAC_SHA256( K_ad_2026H2, "adid:" + lowercase(ADID) ) )[0..22]
+
+if (ADID == "00000000-0000-0000-0000-000000000000")   // ATT 미허용 / 광고 ID 삭제
+    ad_key = null   → 맞춤형 경로 제외, 과금·집계용 경로로만</pre>
+<div class="tbl"><table><tr><th>설계 포인트</th><th>이유</th></tr>
+<tr><td><b>그냥 SHA-256(ADID)는 안 된다</b> → 비밀키가 있는 <b>HMAC</b></td><td>ADID를 아는 누구나(SDK 사업자, 다른 부서, 유출 데이터 보유자) 같은 해시를 계산해 결합할 수 있습니다. 이메일·전화번호 해시는 사전 공격으로 원본 복원도 쉽습니다. 비밀키가 있어야 "우리 회사, 이 목적 안에서만" 연결됩니다.</td></tr>
+<tr><td><b>목적별 키 분리</b> (K_ad, K_analytics, K_cs …)</td><td>같은 사람이라도 광고 데이터와 분석 데이터의 키가 달라, 키 없이 두 데이터셋을 조인할 수 없습니다. "목적 외 결합"을 구조로 막습니다.</td></tr>
+<tr><td><b>키 교체(rotation)</b></td><td>주기적으로 키를 바꾸면 장기 추적 연결이 끊깁니다. 교체 주기는 빈도 제한·어트리뷰션에 필요한 기간보다 길게 잡는 트레이드오프입니다.</td></tr>
+<tr><td><b>원본 ADID는 저장하지 않는다</b></td><td>로그·Kafka·레이크·에러 메시지 어디에도 남기지 않습니다. 디버그 로그에 요청 원문을 찍는 코드가 가장 흔한 유출 경로입니다.</td></tr>
+<tr><td><b>로그인해도 member_id는 이벤트에 넣지 않는다</b></td><td>한 번 들어가면 파이프라인 전체(Kafka 복제본, 레이크, 백업)가 개인정보 저장소가 되고, 개별 삭제가 사실상 불가능해집니다(모듈 2 참고).</td></tr></table></div>
+
+<h3>8.4 동의(Consent)를 데이터로 다룬다</h3>
+<p>동의는 화면의 체크박스가 아니라 <b>파이프라인 모든 단계가 읽어야 하는 데이터</b>입니다. 이벤트마다 동의 스냅샷을 싣고, 동의가 바뀌면 이벤트로 전파합니다.</p>
+<pre>{
+  "event_id": "01JA7K…", "event_type": "click", "event_ts": "…",
+  "ad_key":   "Qm9xR2tW…",                 // 가명 광고 키 (원본 ADID 아님)
+  "consent": {
+    "ad_personalization": true,            // 맞춤형 광고 동의/미거부
+    "member_attr":        false,           // 회원정보 기반 광고 별도 동의
+    "os_tracking":        "authorized",    // iOS ATT 결과 / Android 옵트아웃 여부
+    "version":            "2026-09-01"     // 어느 고지·약관 버전에 대한 동의인가
+  },
+  "geo": "KR-11",                           // IP 대신 시/도 수준
+  "campaign_id": 42, "cost_micros": 350000000
+}</pre>
+<div class="tbl"><table><tr><th>활용 용도</th><th>근거 예시 (법무 확인 필요)</th><th>쓸 수 있는 데이터</th></tr>
+<tr><td>과금·정산, 부정 클릭 방지</td><td>계약 이행·서비스 제공에 필요한 처리</td><td>ad_key 포함 이벤트. 단, 개인 맞춤에는 사용하지 않음</td></tr>
+<tr><td>성과 측정(광고주 리포트)</td><td>집계·통계 형태 제공</td><td>집계 결과만 (최소 집계 단위 이상)</td></tr>
+<tr><td>맞춤형(행태) 광고</td><td>고지 + 거부권 보장, OS 추적 허용</td><td>동의/미거부 사용자의 가명 행태 데이터</td></tr>
+<tr><td>회원정보 결합 타기팅</td><td><b>별도의 명시적 동의</b></td><td>가명처리 서비스가 넘겨준 구간화 속성만</td></tr>
+<tr><td>외부(광고주·매체) 제공</td><td>제3자 제공 동의·계약</td><td>원칙적으로 사용자 단위 데이터 제공 금지, 집계만</td></tr></table></div>
+
+<h3>8.5 수집부터 파기까지의 프로세스</h3>
+<div class="steps">
+<div class="step"><b>데이터 인벤토리·분류</b> — 수집하려는 필드마다 "무엇을, 왜, 얼마나 오래"를 정의하고 8.1 표로 분류합니다. 목적이 설명되지 않는 필드는 수집하지 않습니다(최소 수집).</div>
+<div class="step"><b>법적 근거 매핑·영향평가</b> — 용도별 근거(8.4 표)를 법무·개인정보보호책임자와 확정하고, 필요하면 개인정보 영향평가를 수행합니다.</div>
+<div class="step"><b>고지·동의 UX</b> — 개인정보 처리방침과 맞춤형 광고 안내, 동의 관리(CMP), ATT 요청 문구, 앱 안의 "맞춤형 광고 거부" 메뉴를 만듭니다. 동의 버전을 관리합니다.</div>
+<div class="step"><b>스키마 리뷰 게이트</b> — 이벤트 스키마 변경 PR에 개인정보 체크리스트를 붙이고, 스키마 레지스트리에 금지 필드(email, phone, member_id, adid_raw …) 규칙을 둡니다(모듈 2).</div>
+<div class="step"><b>수집 게이트(Edge)</b> — 동의 확인 → ADID를 ad_key로 변환 → IP 절삭 → 허용 목록(allowlist) 밖의 필드 제거 → Kafka 발행. 원본 식별자는 이 지점을 넘지 못합니다.</div>
+<div class="step"><b>분리 저장·접근 통제</b> — 계정·네트워크·IAM·암호화 키를 구역별로 분리하고, 접근 로그를 남깁니다.</div>
+<div class="step"><b>활용 심사</b> — 세그먼트 정의를 심사합니다: 민감 카테고리 금지, 최소 모수(예: k ≥ 100명) 미만 세그먼트 금지, 사용자 단위 데이터의 외부 반출 금지.</div>
+<div class="step"><b>권리 행사·철회 반영</b> — 옵트아웃·동의 철회·삭제 요청을 이벤트로 발행해 광고 서버 차단 목록(suppression list)에 즉시 반영하고, 스트림 상태·세그먼트·레이크에서 순차 삭제합니다. 반영 SLA를 내부 기준으로 정합니다.</div>
+<div class="step"><b>보존·파기</b> — 원시 이벤트는 정책상 보존 기간이 지나면 삭제하고, 장기 보관은 집계본으로만 합니다. Kafka retention, 레이크 파티션 수명주기, 백업 보존 기간을 같은 정책에 맞춥니다.</div>
+<div class="step"><b>정기 점검·감사</b> — 금지 필드 유입 스캔, 재식별 시도·비정상 조회 탐지, 키 교체, 접근 권한 재검토를 주기적으로 수행합니다.</div></div>
+
+<h3>8.6 회원정보를 광고에 쓰고 싶을 때 (예외 경로)</h3>
+<p>예: "30대 여성 회원에게 노출" 같은 회원 속성 타기팅. 결합은 <b>B 구역 안에서만</b> 일어나고, C 구역은 결과(구간화 속성)만 받습니다.</p>
+<div class="svgw"><svg viewBox="0 0 900 250" role="img" aria-label="회원 속성 전달 흐름"><defs><marker id="p3" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0L9,4.5L0,9z" fill="#2563eb"/></marker></defs>
+<g class="bt" font-weight="bold" font-size="12" stroke-width="2"><rect x="10" y="10" width="150" height="30" rx="6" fill="#dbeafe" stroke="#2563eb"/><text x="85" y="30" text-anchor="middle">앱 (로그인 상태)</text>
+<rect x="250" y="10" width="170" height="30" rx="6" fill="#fef3c7" stroke="#d97706"/><text x="335" y="30" text-anchor="middle">B: 가명처리 서비스</text>
+<rect x="510" y="10" width="150" height="30" rx="6" fill="#fee2e2" stroke="#dc2626"/><text x="585" y="30" text-anchor="middle">A: 회원 DB</text>
+<rect x="740" y="10" width="150" height="30" rx="6" fill="#dcfce7" stroke="#16a34a"/><text x="815" y="30" text-anchor="middle">C: 광고 구역</text></g>
+<g stroke="#bbb" stroke-dasharray="4"><path d="M85 42V240"/><path d="M335 42V240"/><path d="M585 42V240"/><path d="M815 42V240"/></g>
+<g stroke="#2563eb" stroke-width="2" marker-end="url(#p3)"><path d="M85 75H332"/><path d="M335 110H582"/><path d="M585 140H338"/><path d="M335 185H812"/></g>
+<g font-size="12"><text x="92" y="68">① 별도 동의 완료 후: member 세션 + ADID</text><text x="342" y="103">② 동의 확인, 생년·성별 조회</text><text x="342" y="133">③ 응답(B 내부에서만 사용)</text>
+<text x="342" y="178">④ (ad_key, 30대, F, consent_ver)만 발행 — member_id·생년월일은 전달 안 함</text>
+<text x="10" y="215" class="mut">member_id ↔ ad_key 매핑은 B에 "추가정보"로 분리 보관하고, 동의 철회 시 삭제 + C에 속성 삭제 이벤트(tombstone) 발행.</text>
+<text x="10" y="235" class="mut">외부 광고 플랫폼에 회원 이메일/전화 해시를 올려 매칭(커스텀 오디언스)하는 것은 제3자 제공 이슈 → 별도 동의·계약·법무 검토.</text></g></svg></div>
+
+<h3>8.7 흔한 실수 (안티패턴)</h3>
+<div class="tbl"><table><tr><th>실수</th><th>왜 문제인가</th><th>대신</th></tr>
+<tr><td>"디버깅용"으로 이벤트에 member_id·이메일 포함</td><td>Kafka·레이크·백업 전체가 개인정보 저장소가 되고 개별 삭제가 불가능</td><td>수집 게이트 allowlist, 스키마 금지 필드</td></tr>
+<tr><td>SHA-256(이메일/전화/ADID)를 가명 키로 사용</td><td>사전 공격으로 복원 가능, 외부 데이터와 그대로 결합됨</td><td>비밀키 HMAC + 목적별 키</td></tr>
+<tr><td>광고·분석·CS가 같은 사용자 키를 공유</td><td>목적 외 결합이 조인 한 줄로 가능</td><td>목적별 키 분리</td></tr>
+<tr><td>요청 원문(ADID, IP 포함)을 액세스 로그에 저장</td><td>파이프라인 밖 우회 경로로 원본 식별자가 축적</td><td>로그 마스킹, 로그 보존 기간 단축</td></tr>
+<tr><td>사용자 1~2명짜리 세그먼트 허용</td><td>세그먼트 이름과 노출 결과로 개인 재식별 가능</td><td>최소 모수(k) 이상만 허용</td></tr>
+<tr><td>옵트아웃 후에도 기존 세그먼트·Redis 상태에 남음</td><td>거부권이 실제로 작동하지 않음</td><td>철회 이벤트로 전 단계 삭제 + 광고 서버 차단 목록</td></tr></table></div>
+
+<a class="lablink" data-lab="privacy"><b>🧪 실습 4: 개인정보와 광고 데이터 분리 →</b><br>회원 200명 모형으로 가명 키 방식(HMAC vs 해시)에 따른 재식별 위험, "디버깅용" 필드 유입, 철회 전파, 작은 세그먼트 위험을 직접 확인합니다.</a>
+
+<h2>9. 스키마 진화: 필드를 바꿔도 안 깨지게</h2>
+<p>이벤트는 수년간 쌓이고 생산자·소비자가 서로 다른 속도로 배포됩니다. 그래서 스키마 변경 규칙이 필요합니다.</p>
+<div class="tbl"><table><tr><th>변경</th><th>안전한가?</th><th>이유 / 방법</th></tr>
+<tr><td>선택(optional) 필드 추가, 기본값 지정</td><td class="ok">안전</td><td>옛 소비자는 무시, 새 소비자는 옛 데이터에서 기본값 사용</td></tr>
+<tr><td>필수 필드 추가 (기본값 없음)</td><td class="bad">위험</td><td>옛 데이터를 읽을 때 값이 없음</td></tr>
+<tr><td>필드 삭제</td><td class="bad">위험</td><td>옛 소비자가 의존할 수 있음 → deprecate 후 단계적 제거</td></tr>
+<tr><td>타입 변경 (int → string)</td><td class="bad">위험</td><td>새 필드를 추가하고 옛 필드를 폐기</td></tr>
+<tr><td>필드 이름 변경</td><td class="bad">위험</td><td>= 삭제 + 추가. 별칭(alias) 사용</td></tr></table></div>
+<p><a href="tools.html">Schema Registry</a>는 이 규칙(예: BACKWARD 호환)을 배포 전에 자동 검사해 위험한 변경을 막아줍니다. 백엔드의 "API 하위 호환"과 완전히 같은 원칙입니다.</p>
+
+<h2>10. 지표 정의를 합의하라</h2>
+<p>데이터 팀과 광고주가 가장 자주 다투는 건 코드가 아니라 <b>정의</b>입니다. 문서화해 두세요.</p>
+<div class="tbl"><table><tr><th>지표</th><th>흔한 정의 차이</th></tr>
+<tr><td>impression</td><td>서버가 광고를 내려준 시점? 화면에 50% 이상 1초 이상 보인 시점(viewable)?</td></tr>
+<tr><td>click</td><td>더블클릭/1초 내 재클릭은 1건으로? 봇 필터링 전/후?</td></tr>
+<tr><td>CVR</td><td>conversion ÷ click 인가 ÷ impression 인가? 어트리뷰션 윈도우는?</td></tr>
+<tr><td>"일" 경계</td><td>UTC? KST? 광고주 시간대?</td></tr>
+<tr><td>비용</td><td>필터링 전 청구 vs 확정 청구(무효 트래픽 차감 후)</td></tr></table></div>
+
+<h2>11. 체크리스트 & 퀴즈</h2>
+<div class="card ok-box"><b>설계 체크리스트</b><br>
+☐ 모든 이벤트에 클라이언트 생성 <code>event_id</code>가 있는가<br>
+☐ 퍼널 조인 키(<code>request_id</code>/클릭 토큰)가 노출→클릭→전환까지 전달되는가<br>
+☐ <code>event_ts</code>(발생), <code>recv_ts</code>(수신)를 모두 저장하는가, UTC인가<br>
+☐ 금액이 정수(micros)+통화인가<br>
+☐ 이벤트에 직접 식별자(member_id·이메일·전화·CI)가 없는가, ADID 대신 HMAC 가명 키(ad_key)인가<br>
+☐ 이벤트에 동의 스냅샷이 있고, 동의 철회가 모든 단계에 전파되는가<br>
+☐ 회원·가명처리·광고 구역이 계정/IAM/키 수준으로 분리되어 있는가<br>
+☐ 보존 기간과 삭제 경로(Kafka·레이크·백업)가 정의되어 있는가<br>
+☐ 스키마 버전과 호환성 규칙이 있는가<br>
+☐ 핵심 차원을 click/conversion에도 복사해 조인 의존을 줄였는가<br>
+☐ 지표 정의서가 있는가</div>
+<details class="card"><summary>퀴즈 1. 서버가 클릭을 받을 때마다 UUID를 새로 만들어 event_id로 쓰면 무슨 문제가 생길까요?</summary><p>SDK가 응답을 못 받아 같은 클릭을 재전송하면 서버는 두 번째 도착분에도 새 UUID를 붙입니다. 두 이벤트가 "같은 클릭"임을 알 수 없어 중복 제거가 불가능하고 이중 과금됩니다. event_id는 이벤트를 <b>처음 만든 쪽</b>에서 생성해야 합니다.</p></details>
+<details class="card"><summary>퀴즈 2. 오늘 오전 10시에 계산한 "지난 3일 CVR"이 내일 더 높아지는 이유는?</summary><p>전환은 클릭 후 수 시간~수 일 뒤에 도착하기 때문입니다(지연 이벤트). 따라서 최근 구간 CVR은 과소 집계 상태이고, 어트리뷰션 윈도우가 닫힐 때까지 값이 올라갑니다. 리포트에 "잠정치" 표시를 하고 정산은 윈도우 종료 후 확정치로 합니다.</p></details>
+<details class="card"><summary>퀴즈 3. 캠페인별 CTR을 구하는 데 request_id 유실이 영향을 주나요?</summary><p>click과 impression 모두에 campaign_id가 있다면 각각 집계하므로 영향이 없습니다. 하지만 placement/소재별 CTR이나 어트리뷰션은 조인이 필요해 유실된 만큼 누락됩니다. 그래서 자주 쓰는 차원은 이벤트에 복사해 두는 것이 좋습니다.</p></details>
+
+<details class="card"><summary>퀴즈 4. 광고 ID를 SHA-256으로 해시해 저장했으니 가명처리가 끝났다고 할 수 있을까요?</summary><p>아닙니다. 광고 ID를 아는 사람은 누구나 같은 해시를 계산할 수 있어 다른 데이터와 그대로 결합됩니다. 비밀키를 쓰는 HMAC으로 만들고, 키를 KMS에 두어 수집 게이트웨이만 쓰게 하며, 목적별로 키를 분리해야 실질적인 가명처리가 됩니다.</p></details>
+<details class="card"><summary>퀴즈 5. 로그인 사용자의 클릭에 member_id를 넣어 두면 나중에 편할 텐데, 왜 하지 말아야 하나요?</summary><p>그 순간 Kafka, 복제본, 레이크, 백업, 다운스트림 테이블 전부가 회원 개인정보를 담게 됩니다. append-only 로그에서 특정인의 기록만 지우기는 매우 어렵고, 광고 구역 접근자가 회원 DB와 조인할 수 있게 되어 분리 원칙이 무너집니다. 회원 속성이 필요하면 별도 동의 후 가명처리 구역을 통해 구간화된 속성만 받습니다.</p></details>
+<a class="lablink" data-lab="lab1"><b>🧪 실습 1: 이벤트 퍼널 시뮬레이터 →</b><br>이벤트를 생성하고 request_id 유실률을 올려 보며, 독립 집계와 조인 기반 집계의 결과가 어떻게 달라지는지 확인합니다. (로컬 실습 서비스 실행 필요: index 페이지 참고)</a>
+<p><a href="m2-kafka.html">다음: 모듈 2. 수집 & Kafka →</a></p>
+</main>
+<script src="glossary.js"></script><script src="site.js"></script></body></html>

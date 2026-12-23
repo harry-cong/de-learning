@@ -1,0 +1,18 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>실습 서비스</title><link rel="stylesheet" href="/docs/style.css"><link rel="stylesheet" href="lab.css"></head><body>
+<main data-gloss>
+<h1>🧪 데이터 엔지니어링 실습 서비스</h1>
+<p>설치 없이 로컬에서 동작하는 학습용 모형입니다. 서버 안에 <b>미니 Kafka</b>와 <b>미니 스트림 프로세서</b>가 구현되어 있어, 문서에서 읽은 개념(offset, 리밸런스, 워터마크, 체크포인트)을 직접 눌러 확인할 수 있습니다. 점선 밑줄 용어에 마우스를 올려 보세요.</p>
+<div class="grid">
+<a class="card" href="/lab1" style="text-decoration:none;color:inherit"><b>실습 1. 이벤트 퍼널</b><br><span class="mut">중복 전송, request_id 유실, 차원 복사 여부에 따른 CTR·과금 건수 차이 (모듈 1)</span></a>
+<a class="card" href="/lab2" style="text-decoration:none;color:inherit"><b>실습 2. 미니 Kafka</b><br><span class="mut">파티션 키 핫스팟, 컨슈머 그룹 리밸런스, 크래시 후 중복 과금, dedup, replay (모듈 2)</span></a>
+<a class="card" href="/lab3" style="text-decoration:none;color:inherit"><b>실습 3. 스트림 프로세서</b><br><span class="mut">윈도우·워터마크·allowed lateness·side output, 크래시/체크포인트 복구와 멱등 싱크 (모듈 3)</span></a>
+<a class="card" href="/privacy" style="text-decoration:none;color:inherit"><b>실습 4. 개인정보와 광고 데이터 분리</b><br><span class="mut">HMAC 가명 키 vs 해시, 필드 allowlist·PII 격리, 동의 판정 규칙, 철회 전파, 세그먼트 최소 모수 (모듈 1~3의 개인정보 절)</span></a>
+<a class="card" href="/lab5" style="text-decoration:none;color:inherit"><b>실습 5. 저장소 레이아웃</b><br><span class="mut">행 저장 vs 컬럼 저장, 인코딩별 크기, 파티션 프루닝, 정렬 + min/max 건너뛰기, 작은 파일 문제 (모듈 4)</span></a>
+<a class="card" href="/lab6" style="text-decoration:none;color:inherit"><b>실습 6. 정산 배치</b><br><span class="mut">append vs overwrite vs merge, 재시도·수동 재실행, 원자적 쓰기, 지연 도착과 백필, 실시간 vs 배치 대사 (모듈 5)</span></a>
+<a class="card" href="/lab7" style="text-decoration:none;color:inherit"><b>실습 7. 광고 시뮬레이터</b><br><span class="mut">예산 pacing과 리포트 지연, 빈도 제한 카운터의 동시성, 어트리뷰션 모델·윈도우, 부정 클릭 규칙의 정밀도·재현율 (모듈 6)</span></a>
+<a class="card" href="/lab8" style="text-decoration:none;color:inherit"><b>실습 8. 데이터 품질</b><br><span class="mut">조용한 장애 6종을 품질 규칙으로 잡기, 계절성 기준선, 오탐, Write-Audit-Publish, 스키마 호환성 검사 (모듈 7)</span></a>
+</div>
+<div class="card warn"><b>이 모형이 단순화한 것</b> 단일 브로커(복제 없음) · 메모리 저장 · 하트비트/세션 타임아웃 없음 · 파티션 할당은 range 방식 · 스트림은 단일 스레드 순차 처리 · 실습 5~8은 시드 고정 시뮬레이션(실제 파일·DB를 만들지 않음). 개념의 인과관계를 보기 위한 도구이며 성능 실험용이 아닙니다.</div>
+<p><a href="/docs/index.html">← 학습 문서로</a></p>
+</main>
+<script src="/docs/glossary.js"></script><script src="/docs/site.js" data-base="/docs/" data-labhost="self"></script></body></html>

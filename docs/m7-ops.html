@@ -1,0 +1,207 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>M7 운영과 데이터 품질</title><link rel="stylesheet" href="style.css"></head><body>
+<main data-gloss>
+<h1>모듈 7. 운영과 데이터 품질</h1>
+<div class="card tip"><b>이 모듈의 목표</b> ① 데이터 파이프라인 장애가 서비스 장애와 어떻게 다른지("조용한 실패") 설명한다 ② 스키마 호환성 규칙과 데이터 계약으로 상류 변경을 통제한다 ③ 품질 차원별 검사 규칙을 만들고 어디서 검사할지 정한다 ④ 계절성을 고려한 이상 탐지로 오탐과 미탐의 균형을 잡는다 ⑤ 신선도·지연을 SLO로 관리한다 ⑥ 리니지·장애 대응·비용·개인정보 운영을 체계화한다.</div>
+<div class="card"><b>목차</b><div class="toc">1. 조용한 실패<br>2. 스키마 진화와 호환성<br>3. 데이터 계약<br>4. 데이터 품질 차원과 규칙<br>5. 어디서 검사할까: WAP<br>6. 이상 탐지와 알림 설계<br>7. 신선도·지연과 데이터 SLO<br>8. 리니지와 카탈로그<br>9. 장애 대응<br>10. 비용 관리<br>11. 개인정보 운영<br>12. 성숙도 로드맵<br>13. 퀴즈</div></div>
+
+<h2>1. 조용한 실패</h2>
+<p>API 서버가 죽으면 5xx가 치솟고 즉시 알림이 옵니다. 데이터 파이프라인의 가장 흔한 장애는 다릅니다. <b>모든 잡이 초록색(성공)인데 숫자가 틀립니다.</b></p>
+<div class="svgw"><svg viewBox="0 0 900 220" role="img" aria-label="조용한 실패"><defs><marker id="m7a" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0L9,4.5L0,9z" fill="#888"/></marker></defs>
+<g class="bt" font-size="11">
+<rect x="10" y="40" width="140" height="56" rx="8" fill="#fecaca" stroke="#dc2626"/><text x="80" y="62" text-anchor="middle">iOS SDK 새 버전</text><text x="80" y="80" text-anchor="middle" font-size="10">click 이벤트 65% 유실</text>
+<rect x="190" y="40" width="120" height="56" rx="8" fill="#bbf7d0" stroke="#16a34a"/><text x="250" y="62" text-anchor="middle">수집기 ✔</text><text x="250" y="80" text-anchor="middle" font-size="10">200 OK</text>
+<rect x="350" y="40" width="120" height="56" rx="8" fill="#bbf7d0" stroke="#16a34a"/><text x="410" y="62" text-anchor="middle">Kafka ✔</text><text x="410" y="80" text-anchor="middle" font-size="10">lag 정상</text>
+<rect x="510" y="40" width="120" height="56" rx="8" fill="#bbf7d0" stroke="#16a34a"/><text x="570" y="62" text-anchor="middle">스트림·배치 ✔</text><text x="570" y="80" text-anchor="middle" font-size="10">에러 0건</text>
+<rect x="670" y="40" width="220" height="56" rx="8" fill="#fecaca" stroke="#dc2626"/><text x="780" y="62" text-anchor="middle">리포트: iOS 클릭 −65%</text><text x="780" y="80" text-anchor="middle" font-size="10">광고주가 3일 뒤 발견, 정산 정정</text></g>
+<g stroke="#888" stroke-width="2" fill="none" marker-end="url(#m7a)"><path d="M150 68H188"/><path d="M310 68H348"/><path d="M470 68H508"/><path d="M630 68H668"/></g>
+<g font-size="12"><text x="10" y="130">시스템 모니터링(CPU, 에러율, lag)은 "파이프라인이 돌아가는가"만 알려 줍니다.</text>
+<text x="10" y="152"><b>데이터 모니터링</b>은 "들어온 데이터가 맞는가"를 봅니다: 양, 분포, null, 중복, 신선도, 스키마.</text>
+<text x="10" y="180" class="mut">조용한 실패의 예: 필드명 변경으로 null 급증 · 단위 변경(micros → 원) · 코드값 변경("KR" → "kr") · 일부 세그먼트만 유실</text>
+<text x="10" y="200" class="mut">· dedup 실패로 중복 증가 · 타임존 버그로 하루치가 이틀에 나뉨 · 빈 입력을 그대로 덮어쓰기 (실습 8의 6가지 장애)</text></g></svg></div>
+<p>그래서 데이터 운영은 시스템 지표 위에 <b>데이터 자체에 대한 검사</b>를 한 겹 더 얹습니다. 이 모듈의 대부분이 그 이야기입니다.</p>
+
+<h2>2. 스키마 진화와 호환성</h2>
+<p>이벤트 스키마는 계속 바뀝니다. 필드 추가, 타입 변경, 이름 변경. 프로듀서(앱·광고 서버)와 컨슈머(스트림·배치)는 <b>동시에 배포되지 않으므로</b>, 옛 스키마와 새 스키마의 데이터가 한동안 섞여 흐릅니다. Schema Registry는 새 스키마를 등록할 때 <b>호환성 규칙</b>을 검사해 깨지는 변경을 등록 단계에서 거부합니다(모듈 1의 스키마 진화).</p>
+<div class="tbl"><table><tr><th>모드</th><th>보장</th><th>배포 순서</th><th>허용되는 변경 (Avro 기준)</th></tr>
+<tr><td><b>BACKWARD</b> (기본값)</td><td>새 스키마로 <b>옛 데이터</b>를 읽을 수 있다</td><td>컨슈머 먼저 → 프로듀서</td><td>필드 삭제, 기본값 있는 필드 추가, int→long 확장</td></tr>
+<tr><td><b>FORWARD</b></td><td>옛 스키마로 <b>새 데이터</b>를 읽을 수 있다</td><td>프로듀서 먼저 → 컨슈머</td><td>필드 추가, 기본값 있던 필드 삭제</td></tr>
+<tr><td>FULL</td><td>양쪽 모두</td><td>순서 무관</td><td>기본값 있는 필드의 추가·삭제</td></tr>
+<tr><td>*_TRANSITIVE</td><td>직전 버전이 아니라 <b>모든 과거 버전</b>과 호환</td><td>-</td><td>Kafka에 오래된 데이터가 남아 replay할 때 필요</td></tr></table></div>
+<div class="tbl"><table><tr><th>변경</th><th>BACKWARD</th><th>FORWARD</th><th>올바른 방법</th></tr>
+<tr><td>필드 추가 (기본값 있음)</td><td class="ok">✔</td><td class="ok">✔</td><td>항상 기본값을 줌</td></tr>
+<tr><td>필드 추가 (기본값 없음)</td><td class="bad">✘</td><td class="ok">✔</td><td>기본값 추가</td></tr>
+<tr><td>필수 필드 삭제</td><td class="ok">✔</td><td class="bad">✘</td><td>먼저 기본값을 준 버전 배포 → 모든 컨슈머 업그레이드 → 삭제</td></tr>
+<tr><td>이름 변경</td><td class="bad">✘</td><td class="bad">✘</td><td>새 필드 추가 → 양쪽 다 채우기 → 컨슈머 전환 → 옛 필드 삭제 (또는 Avro aliases)</td></tr>
+<tr><td>타입 변경 long→string</td><td class="bad">✘</td><td class="bad">✘</td><td>새 이름의 필드로 추가</td></tr>
+<tr><td>null 허용으로 변경</td><td class="ok">✔</td><td class="bad">✘</td><td>컨슈머 먼저 배포</td></tr></table></div>
+<div class="card warn"><b>Registry가 못 잡는 것</b> 호환성 검사는 <b>구조</b>만 봅니다. <code>cost</code> 필드의 단위가 micros에서 원으로 바뀌거나, country 코드가 대문자에서 소문자로 바뀌는 <b>의미 변경</b>은 통과합니다. 의미 변경은 데이터 계약(3절)과 값 검사(4절)로 잡아야 합니다.</div>
+<a class="lablink" data-lab="lab8"><b>🧪 실습 8 · 스키마 호환성 검사기</b> 필드 추가·삭제·이름 변경·타입 변경을 BACKWARD/FORWARD/FULL 모드로 검사하고 배포 순서를 확인합니다.</a>
+
+<h2>3. 데이터 계약</h2>
+<p>스키마는 데이터 계약의 일부일 뿐입니다. 데이터 계약은 <b>프로듀서 팀과 컨슈머 팀 사이의 API 명세</b>로, 백엔드의 OpenAPI 스펙 + SLA 문서에 해당합니다.</p>
+<pre><code># contracts/ad.click.v3.yaml (예시)
+dataset: ad.click
+owner: ad-serving-team            # 장애 시 연락할 팀
+version: 3
+schema: avro/AdClick.avsc         # Schema Registry subject: ad.click-value, BACKWARD_TRANSITIVE
+semantics:
+  event_time: "사용자 기기에서 클릭이 발생한 시각, UTC epoch millis"
+  cost_micros: "과금액. 1원 = 1,000,000 micros. 무효 클릭도 원 금액을 기록하고 is_invalid로 표시"
+  country: "ISO 3166-1 alpha-2, 대문자"
+quality:
+  - event_id: unique, not_null
+  - campaign_id: not_null, exists_in(dim_campaign)
+  - cost_micros: ">= 0 AND <= 100000000000"
+freshness: "95%의 이벤트가 발생 후 5분 이내 Kafka 도착"
+volume: "시간당 행 수가 지난 4주 같은 요일·시각 중앙값의 ±30% 이내"
+pii: "직접 식별자 금지. 사용자 식별은 ad_key(HMAC)만"   # 모듈 1 · 모듈 2 10절
+change_policy: "의미 변경은 2주 전 공지 + 새 필드로. 브레이킹 변경은 새 토픽(v4)"</code></pre>
+<ul><li>계약 파일을 프로듀서 저장소에 두고 <b>CI에서 검사</b>: 스키마 호환성, 금지 필드(PII), 필수 문서화 항목.</li>
+<li>컨슈머는 계약에 적힌 품질 규칙을 자동 생성해 수집 단계에서 검사(4·5절).</li>
+<li>계약 위반은 프로듀서 팀에 알림이 가도록 → "데이터 팀이 모든 상류 변경을 뒤늦게 수습하는" 구조를 끊는 것이 목적입니다.</li></ul>
+
+<h2>4. 데이터 품질 차원과 규칙</h2>
+<div class="tbl"><table><tr><th>차원</th><th>질문</th><th>광고 예시 규칙</th></tr>
+<tr><td><b>완전성</b></td><td>와야 할 데이터가 다 왔나?</td><td>시간당 행 수 vs 기준선, <b>OS·앱 버전·매체별</b> 행 수, 필수 열 null 비율</td></tr>
+<tr><td><b>유일성</b></td><td>중복은 없나?</td><td><code>event_id</code> 중복률, 원장의 (dt, campaign_id) 유일</td></tr>
+<tr><td><b>유효성</b></td><td>형식·범위·허용값이 맞나?</td><td>country ∈ ISO 코드, cost_micros ≥ 0, event_time이 미래가 아님</td></tr>
+<tr><td><b>일관성</b></td><td>테이블 간 관계가 맞나?</td><td>click에 대응하는 impression 존재율, 원장 합계 = clean 합계 − 무효분</td></tr>
+<tr><td><b>적시성</b></td><td>제때 왔나?</td><td>파티션 도착 시각, 최신 event_time과 현재의 차이</td></tr>
+<tr><td><b>정확성</b></td><td>값이 현실과 맞나?</td><td>cost 중앙값 vs 지난주(단위 변경 감지), 제3자 측정과의 차이(모듈 6 8절)</td></tr></table></div>
+<pre><code>-- 시간 파티션 하나에 대한 품질 지표를 한 번에 계산 (결과를 dq_metrics 테이블에 쌓는다)
+SELECT
+  @dt AS dt, @hour AS hour,
+  COUNT(*)                                                  AS row_count,
+  COUNTIF(os = 'ios')                                       AS rows_ios,
+  SAFE_DIVIDE(COUNTIF(campaign_id IS NULL), COUNT(*))*100   AS null_campaign_pct,
+  (COUNT(*) - COUNT(DISTINCT event_id)) / COUNT(*) * 100    AS dup_pct,
+  SAFE_DIVIDE(COUNTIF(country NOT IN (SELECT code FROM ref.iso_country)), COUNT(*))*100 AS invalid_country_pct,
+  APPROX_QUANTILES(cost_micros, 2)[OFFSET(1)]               AS cost_median,
+  TIMESTAMP_DIFF(CURRENT_TIMESTAMP(), MAX(event_time), MINUTE) AS freshness_min
+FROM clean.clicks
+WHERE dt = @dt AND EXTRACT(HOUR FROM event_time) = @hour;</code></pre>
+<div class="card tip"><b>도구</b> dbt tests(모듈 5 8절), Great Expectations, Soda, Deequ(Spark), GCP Dataplex 데이터 품질, Monte Carlo 같은 관측성 SaaS. 어떤 도구든 핵심은 같습니다: <b>지표를 계산해 저장하고(시계열), 규칙(문턱값·기준선)과 비교해, 실패하면 알리거나 막는다.</b></div>
+<p>세그먼트별 검사가 중요한 이유: iOS가 전체의 30%라면 iOS 이벤트가 65% 사라져도 <b>전체 행 수는 20%만 줄어</b> ±30% 규칙에 걸리지 않습니다. 실습 8의 시나리오 A에서 확인할 수 있습니다.</p>
+
+<h2>5. 어디서 검사할까: Write-Audit-Publish</h2>
+<div class="svgw"><svg viewBox="0 0 900 230" role="img" aria-label="검사 지점"><defs><marker id="m7b" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0L9,4.5L0,9z" fill="#888"/></marker></defs>
+<g class="bt" font-size="11">
+<rect x="10" y="40" width="150" height="60" rx="8" fill="#dbeafe" stroke="#2563eb"/><text x="85" y="62" text-anchor="middle">① 수집 시</text><text x="85" y="80" text-anchor="middle" font-size="10">스키마 검증 · 금지 필드</text>
+<rect x="200" y="40" width="150" height="60" rx="8" fill="#dcfce7" stroke="#16a34a"/><text x="275" y="62" text-anchor="middle">② 스트림 중</text><text x="275" y="80" text-anchor="middle" font-size="10">행 단위 규칙 · 격리</text>
+<rect x="390" y="40" width="130" height="60" rx="8" fill="#fde68a" stroke="#d97706"/><text x="455" y="62" text-anchor="middle">③ Write</text><text x="455" y="80" text-anchor="middle" font-size="10">스테이징에 씀</text>
+<rect x="560" y="40" width="130" height="60" rx="8" fill="#e9d5ff" stroke="#7c3aed"/><text x="625" y="62" text-anchor="middle">Audit</text><text x="625" y="80" text-anchor="middle" font-size="10">집계 규칙 검사</text>
+<rect x="730" y="10" width="160" height="50" rx="8" fill="#bbf7d0" stroke="#16a34a"/><text x="810" y="32" text-anchor="middle">Publish</text><text x="810" y="48" text-anchor="middle" font-size="10">통과 → 원자적 교체</text>
+<rect x="730" y="80" width="160" height="50" rx="8" fill="#fecaca" stroke="#dc2626"/><text x="810" y="102" text-anchor="middle">보류 + 알림</text><text x="810" y="118" text-anchor="middle" font-size="10">이전 버전 유지</text>
+<rect x="200" y="140" width="150" height="40" rx="8" fill="#e5e7eb" stroke="#6b7280"/><text x="275" y="164" text-anchor="middle">quarantine 토픽</text></g>
+<g stroke="#888" stroke-width="2" fill="none" marker-end="url(#m7b)"><path d="M160 70H198"/><path d="M350 70H388"/><path d="M520 70H558"/><path d="M690 60L728 40"/><path d="M690 80L728 102"/><path d="M275 100V138"/></g>
+<text x="10" y="210" class="mut">행 단위 검사(형식, 금지 필드)는 상류에서 빨리, 집계 검사(행 수, 분포, 중복률)는 배치를 공개하기 직전에. 둘은 서로 대체하지 못함</text></svg></div>
+<div class="tbl"><table><tr><th>검사 지점</th><th>잡는 것</th><th>실패 시</th></tr>
+<tr><td>① 수집 시 (수집기·Schema Registry)</td><td>스키마 위반, PII 필드, 형식 오류</td><td>거부 또는 격리(quarantine) 토픽 (모듈 2 10절)</td></tr>
+<tr><td>② 스트림 중</td><td>행 단위 값 검사(범위, 허용값), 조인 실패</td><td>격리 + 카운트 지표 → 비율이 높으면 알림</td></tr>
+<tr><td>③ 배치 공개 전 (WAP)</td><td>행 수·분포·중복률·대사 차이</td><td><b>공개 보류</b>: 리포트·정산은 이전 버전 유지</td></tr>
+<tr><td>④ 공개 후 (모니터링)</td><td>천천히 변하는 문제(드리프트), 하류 지표</td><td>알림 → 조사 → 재처리</td></tr></table></div>
+<p><b>Write-Audit-Publish(WAP)</b>는 모듈 5의 "스테이징 → 원자적 교체"에 검사 단계를 끼운 것입니다. Iceberg 브랜치(쓰기는 audit 브랜치에, 통과하면 main 브랜치로 반영), BigQuery 스테이징 테이블 + <code>CREATE OR REPLACE</code>, dbt build의 "테스트 실패 시 하류 중단"이 모두 같은 패턴입니다.</p>
+<div class="card warn"><b>차단 규칙은 신중하게</b> WAP에서 규칙이 울리면 데이터가 공개되지 않으므로, <b>오탐이 곧 데이터 지연 장애</b>가 됩니다. 차단(blocking) 규칙은 신뢰도 높은 것(null 급증, 중복, 단위 변경, 빈 입력)만, 나머지는 경고(warning)로 둡니다.</div>
+
+<h2>6. 이상 탐지와 알림 설계</h2>
+<p>"행 수가 10만 미만이면 알림" 같은 고정 문턱값은 광고 트래픽에 맞지 않습니다. 새벽 4시의 정상 트래픽은 저녁 9시의 1/4이기 때문입니다.</p>
+<div class="tbl"><table><tr><th>기준선</th><th>방법</th><th>장단점</th></tr>
+<tr><td>고정 문턱값</td><td>row_count &lt; 100,000</td><td>단순하지만 하루 주기·주말·성장을 반영 못 함 → 매일 밤 오탐 (실습 8 시나리오 B)</td></tr>
+<tr><td><b>계절성 기준선</b></td><td>지난 4~7주 <b>같은 요일·같은 시각</b>의 중앙값 대비 ±X%</td><td>대부분의 경우 충분. 중앙값을 쓰면 과거 장애 하나에 끌려가지 않음</td></tr>
+<tr><td>통계 모델</td><td>예측값 ± k×표준편차, STL 분해, Prophet</td><td>추세·휴일 반영. 운영 복잡도 ↑</td></tr></table></div>
+<div class="card"><b>알림 피로(alert fatigue)를 막는 규칙</b>
+<ol><li>모든 알림에 <b>담당 팀과 런북 링크</b>. 받는 사람이 할 일이 없는 알림은 지운다.</li>
+<li>예정된 이벤트(프로모션, 앱 출시, 공휴일)는 <b>주석 캘린더</b>로 등록해 억제 (실습 8의 프로모션 오탐).</li>
+<li>같은 원인의 알림은 묶는다: 상류 테이블이 늦으면 하류 20개 테이블의 신선도 알림이 아니라 상류 1건만 (8절 리니지 활용).</li>
+<li>문턱값은 과거 6개월 데이터에 돌려 보며(backtest) "지난 장애는 잡고, 오탐은 주 1회 이하"가 되게 정한다.</li>
+<li>심각도 분리: 정산·청구에 영향 → 즉시 호출(page) / 분석 테이블 → 업무 시간 티켓.</li></ol></div>
+<a class="lablink" data-lab="lab8"><b>🧪 실습 8 · 품질 규칙 시나리오 A~E</b> 기본 규칙 → 고정 기준선 → 세그먼트·범위·허용값 규칙 → 과도한 문턱값 → WAP를 차례로 적용하며 탐지·오탐·공개된 틀린 데이터의 변화를 봅니다.</a>
+
+<h2>7. 신선도·지연과 데이터 SLO</h2>
+<p>데이터에도 SLO가 필요합니다. "대시보드가 얼마나 최신인가", "정산이 몇 시까지 끝나는가"를 숫자로 약속하고 측정합니다.</p>
+<div class="tbl"><table><tr><th>SLI (측정 지표)</th><th>계산</th><th>SLO 예</th></tr>
+<tr><td>end-to-end 지연</td><td>대시보드 롤업에 반영된 시각 − 이벤트 발생 시각 (p95)</td><td>p95 &lt; 2분</td></tr>
+<tr><td>consumer lag (시간 기준)</td><td>지금 − 컨슈머가 처리 중인 메시지의 타임스탬프</td><td>&lt; 60초 (99% 시간)</td></tr>
+<tr><td>워터마크 지연</td><td>지금 − 스트림 잡의 워터마크 (모듈 3)</td><td>&lt; 허용 지연 + 1분</td></tr>
+<tr><td>파티션 신선도</td><td>마지막으로 완료된 시간 파티션과 현재의 차이</td><td>&lt; 2시간</td></tr>
+<tr><td>배치 완료 시각</td><td>정산 publish 완료 시각</td><td>매일 06:00 KST 이전 (월 99%)</td></tr>
+<tr><td>품질 통과율</td><td>WAP audit 통과한 파티션 비율</td><td>&gt; 99.5%</td></tr></table></div>
+<div class="card tip"><b>lag는 "건수"보다 "시간"으로</b> lag 100만 건은 초당 10만 건 토픽에서는 10초, 초당 100건 토픽에서는 3시간입니다. 사람이 판단할 수 있는 건 시간입니다. Kafka는 Burrow·kafka-lag-exporter, Pub/Sub은 <code>oldest_unacked_message_age</code> 지표를 씁니다(<a href="gcp.html">GCP 아키텍처</a> 14절).</div>
+<pre><code># Prometheus 알림 규칙 예: 시간 기준 lag가 5분 넘게 2분 이상 지속되면
+- alert: ClickConsumerLagHigh
+  expr: max by (group) (kafka_consumergroup_lag_seconds{topic="ad.click"}) &gt; 300
+  for: 2m
+  labels: {severity: page, team: data-platform}
+  annotations:
+    summary: "ad.click 컨슈머 {{ $labels.group }} 지연 {{ $value | humanizeDuration }}"
+    runbook: "https://wiki/runbooks/consumer-lag"</code></pre>
+
+<h2>8. 리니지와 카탈로그</h2>
+<p>"<code>dim_campaign</code>의 열 하나를 바꾸면 어떤 리포트가 영향을 받나?", "이 대시보드 숫자는 어떤 원본에서 왔나?" 테이블이 수백 개가 되면 사람이 기억할 수 없습니다.</p>
+<div class="svgw"><svg viewBox="0 0 900 190" role="img" aria-label="리니지"><defs><marker id="m7c" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0L9,4.5L0,9z" fill="#888"/></marker></defs>
+<g class="bt" font-size="11">
+<rect x="10" y="20" width="130" height="34" rx="6" fill="#fde68a" stroke="#d97706"/><text x="75" y="41" text-anchor="middle">kafka: ad.click</text>
+<rect x="10" y="80" width="130" height="34" rx="6" fill="#fde68a" stroke="#d97706"/><text x="75" y="101" text-anchor="middle">kafka: ad.impression</text>
+<rect x="10" y="140" width="130" height="34" rx="6" fill="#f3f4f6" stroke="#6b7280"/><text x="75" y="161" text-anchor="middle">mysql: campaign (CDC)</text>
+<rect x="200" y="50" width="130" height="34" rx="6" fill="#fecaca" stroke="#dc2626" stroke-width="2.5"/><text x="265" y="71" text-anchor="middle">raw.clicks ⚠ 지연</text>
+<rect x="200" y="110" width="130" height="34" rx="6" fill="#e5e7eb" stroke="#6b7280"/><text x="265" y="131" text-anchor="middle">dim_campaign</text>
+<rect x="390" y="50" width="130" height="34" rx="6" fill="#fed7aa" stroke="#ea580c"/><text x="455" y="71" text-anchor="middle">clean.clicks</text>
+<rect x="580" y="20" width="140" height="34" rx="6" fill="#fed7aa" stroke="#ea580c"/><text x="650" y="41" text-anchor="middle">mart.billing_daily</text>
+<rect x="580" y="90" width="140" height="34" rx="6" fill="#fed7aa" stroke="#ea580c"/><text x="650" y="111" text-anchor="middle">mart.attribution</text>
+<rect x="770" y="20" width="120" height="34" rx="6" fill="#fed7aa" stroke="#ea580c"/><text x="830" y="41" text-anchor="middle">청구서 발행</text>
+<rect x="770" y="90" width="120" height="34" rx="6" fill="#fed7aa" stroke="#ea580c"/><text x="830" y="111" text-anchor="middle">광고주 대시보드</text></g>
+<g stroke="#888" stroke-width="2" fill="none" marker-end="url(#m7c)"><path d="M140 37L198 62"/><path d="M140 157L198 132"/><path d="M330 67H388"/><path d="M330 127L388 75"/><path d="M520 62L578 40"/><path d="M520 72L578 105"/><path d="M140 97C400 160 500 140 578 112"/><path d="M720 37H768"/><path d="M720 107H768"/></g>
+<text x="10" y="186" class="mut">raw.clicks가 늦으면 주황색 전체가 영향권 → 알림 1건으로 묶고, "청구서 발행 지연 가능"을 담당자에게 미리 공지</text></svg></div>
+<ul><li><b>리니지(lineage)</b>: 테이블·열 단위로 "무엇에서 무엇이 만들어지나"의 그래프. dbt의 <code>ref()</code>, Spark·Airflow의 OpenLineage 이벤트, BigQuery/Dataplex의 자동 리니지로 수집합니다.</li>
+<li><b>카탈로그</b>: 테이블 검색, 설명, 소유 팀, 품질 상태, 개인정보 분류(정책 태그), 사용 빈도. DataHub, OpenMetadata, Dataplex Catalog.</li>
+<li>쓰임새: 변경 영향 분석, 장애 영향 범위, 알림 묶기, <b>개인정보 데이터 맵</b>(ad_key가 어떤 테이블들로 퍼졌나 → 삭제 범위, 11절).</li></ul>
+
+<h2>9. 장애 대응</h2>
+<div class="tbl"><table><tr><th>장애 유형</th><th>탐지</th><th>즉시 조치</th><th>복구</th></tr>
+<tr><td>상류 유실 (SDK 버그)</td><td>세그먼트별 행 수</td><td>상류 팀 호출, 리포트에 "데이터 이상" 배너</td><td>유실분은 복구 불가한 경우 많음 → 광고주 공지, 정산 조정 정책</td></tr>
+<tr><td>스키마/의미 변경</td><td>null·허용값·분포 규칙</td><td>WAP로 공개 보류, 프로듀서 롤백 요청</td><td>변환 로직 수정 후 해당 기간 백필 (모듈 5 11절)</td></tr>
+<tr><td>중복 급증</td><td>중복률</td><td>정산 공개 보류</td><td>dedup 수정 → 파티션 재계산 (멱등이라 안전)</td></tr>
+<tr><td>지연 (lag, 늦은 파티션)</td><td>신선도 SLO</td><td>스케일 아웃, 원인(핫 파티션·느린 싱크) 제거</td><td>밀린 처리 완료 후 지연 이벤트 재집계</td></tr>
+<tr><td>잘못된 데이터가 이미 공개됨</td><td>광고주 문의, 대사</td><td>해당 기간 "정정 중" 표시</td><td>재계산 → 확정 청구 기간이면 정정 행 + 고객 커뮤니케이션</td></tr></table></div>
+<div class="card"><b>런북에 꼭 들어갈 것</b> ① 영향 범위를 리니지로 확인하는 방법 ② 공개 보류/해제 방법 ③ 특정 기간 재처리(백필) 명령과 주의점 ④ 광고주·영업·재무에 알릴 기준과 문구 ⑤ 사후 회고(postmortem)에서 <b>"이 장애를 잡을 품질 규칙"</b>을 하나 추가하는 것으로 마무리.</div>
+
+<h2>10. 비용 관리</h2>
+<p>데이터 플랫폼 비용은 데이터 양에 비례해 조용히 커집니다. 주요 비용원과 절감 포인트:</p>
+<div class="tbl"><table><tr><th>비용원</th><th>흔한 낭비</th><th>대응</th></tr>
+<tr><td>웨어하우스 스캔(BigQuery 등)</td><td><code>SELECT *</code>, 파티션 조건 없는 질의, 대시보드가 원본을 매번 스캔</td><td>파티션 필터 강제(<code>require_partition_filter</code>), 클러스터링, 롤업 테이블, 질의별 바이트 상한</td></tr>
+<tr><td>저장</td><td>원본 무기한 보관, 같은 데이터 여러 복사본, 작은 파일</td><td>계층별 보존 기간(모듈 4 11절), 오래된 파티션은 저렴한 스토리지 클래스로, 컴팩션</td></tr>
+<tr><td>스트림 컴퓨트</td><td>상시 과대 프로비저닝</td><td>자동 확장, 불필요한 상태(TTL), 샘플링해도 되는 로그(bid request) 분리</td></tr>
+<tr><td>Kafka/Pub/Sub</td><td>긴 보존 × 높은 복제, 쓰지 않는 토픽</td><td>토픽별 보존 기간 차등, 압축(zstd), 소비자 없는 토픽 정리</td></tr>
+<tr><td>배치 재계산</td><td>매일 전체 재계산</td><td>incremental 모델, 변경분만 재집계(모듈 5 6절)</td></tr></table></div>
+<p>비용을 팀·파이프라인별로 나눠 보려면 잡·테이블·버킷에 <b>라벨</b>(team, pipeline, env)을 붙이고 청구 데이터를 웨어하우스로 내보내 대시보드로 만듭니다. "누가 얼마 쓰는지 보이는 것"만으로 비용이 줄어드는 경우가 많습니다.</p>
+
+<h2>11. 개인정보 운영</h2>
+<p>모듈 1~4에서 설계한 개인정보 구조는 <b>운영으로 지켜야</b> 유지됩니다.</p>
+<div class="tbl"><table><tr><th>운영 항목</th><th>방법</th><th>점검 주기</th></tr>
+<tr><td>PII 유입 감시</td><td>Sensitive Data Protection·Presidio로 테이블·토픽 샘플 스캔, 이메일·전화번호 패턴 탐지 → 격리</td><td>매일</td></tr>
+<tr><td>보존 기간 집행</td><td>파티션 만료·TTL 설정이 모든 저장소에 걸려 있는지 카탈로그로 확인</td><td>월간</td></tr>
+<tr><td>삭제·철회 SLA</td><td>삭제 요청 접수 → 저장소별 완료 기록 → 기한 초과 알림. 리니지로 ad_key가 퍼진 테이블 목록 자동 생성</td><td>요청마다 + 주간 보고</td></tr>
+<tr><td>접근 통제·감사</td><td>정책 태그·열 수준 권한, 접근 로그 보관, 가명처리 구역(B) 접근자 정기 재승인</td><td>분기</td></tr>
+<tr><td>목적 외 이용 방지</td><td>부정 탐지용 데이터를 타게팅에 쓰지 않도록 데이터셋·권한 분리, 질의 감사</td><td>분기</td></tr>
+<tr><td>키 관리</td><td>HMAC 비밀키(ad_key) 교체 절차, KMS 접근 로그</td><td>정책에 따라</td></tr></table></div>
+<p>실제 흐름은 <a data-lab="privacy" class="lablink" style="display:inline;padding:0 4px;border-width:1px;margin:0">실습 4</a>(PII 유입, 철회 전파, 레이크 삭제 배치)에서 볼 수 있습니다. 구체적 기한·주기는 법무·CPO와 정합니다.</p>
+
+<h2>12. 성숙도 로드맵</h2>
+<div class="tbl"><table><tr><th>단계</th><th>상태</th><th>다음에 할 일</th></tr>
+<tr><td>0. 사후 대응</td><td>광고주가 먼저 숫자 이상을 발견</td><td>시스템 지표 + 핵심 테이블 행 수·신선도 알림</td></tr>
+<tr><td>1. 기본 검사</td><td>null·중복·행 수 규칙, 배치 완료 알림</td><td>계절성 기준선, 세그먼트별 검사, 런북</td></tr>
+<tr><td>2. 차단</td><td>정산 파이프라인에 WAP, 대사 리포트</td><td>스키마 Registry 호환성 강제, 데이터 계약 CI</td></tr>
+<tr><td>3. 관측성</td><td>리니지 기반 영향 분석, 데이터 SLO 대시보드</td><td>알림 묶기, 비용 라벨링, 품질 지표의 팀별 책임</td></tr>
+<tr><td>4. 예방</td><td>프로듀서 팀이 계약을 소유, 변경 전 영향 분석이 자동</td><td>장애 회고 → 규칙 추가가 습관화</td></tr></table></div>
+<div class="card ok-box"><b>광고 플랫폼에서 먼저 할 5가지</b> ① 클릭·노출 시간당 행 수(OS·앱 버전별) 계절성 알림 ② event_id 중복률·필수 열 null 비율 ③ 정산 배치 WAP + 실시간 vs 배치 대사 ④ 스키마 Registry BACKWARD_TRANSITIVE 강제 ⑤ consumer lag(시간 기준)와 정산 완료 시각 SLO.</div>
+
+<h2>13. 퀴즈</h2>
+<details class="card"><summary>퀴즈 1. 모든 잡이 성공했는데 광고주가 "어제부터 iOS 클릭이 반토막"이라고 문의했습니다. 어떤 검사가 있었다면 먼저 알았을까요?</summary><p>OS(또는 앱 버전·SDK 버전)별 행 수를 같은 요일·시각 기준선과 비교하는 검사입니다. 전체 행 수 검사는 iOS 비중만큼 희석되어 잡지 못할 수 있습니다. 알림에는 SDK 배포 일정 주석과 담당 팀(ad-serving/SDK) 연락처를 붙입니다.</p></details>
+<details class="card"><summary>퀴즈 2. 프로듀서가 <code>campaign_id</code>를 <code>campaignId</code>로 바꾼 스키마를 등록하려 합니다. Registry는 BACKWARD 모드입니다. 어떻게 될까요?</summary><p>새 reader는 campaignId를 찾는데 옛 데이터에는 없고 기본값도 없으므로 BACKWARD 위반으로 등록이 거부됩니다. 이름을 바꾸려면 새 필드를 기본값과 함께 추가하고, 일정 기간 양쪽을 다 채운 뒤, 컨슈머를 전환하고, 마지막에 옛 필드를 삭제합니다(또는 Avro aliases 사용).</p></details>
+<details class="card"><summary>퀴즈 3. cost 필드의 단위가 micros에서 원으로 바뀌었는데 스키마 검사, null 검사 모두 통과했습니다. 무엇으로 잡아야 할까요?</summary><p>값 분포 검사입니다. cost 중앙값(또는 합계)을 지난주 같은 시각과 비교해 몇 배 이상 차이 나면 알립니다. 정산 테이블에는 WAP 차단 규칙으로 걸어 틀린 금액이 청구로 나가지 않게 합니다. 근본적으로는 데이터 계약에 단위를 명시하고 의미 변경은 새 필드로 하도록 합니다.</p></details>
+<details class="card"><summary>퀴즈 4. 행 수 알림이 매일 새벽과 프로모션 때마다 울려 팀이 알림을 무시하기 시작했습니다. 어떻게 개선할까요?</summary><p>고정 문턱값을 같은 요일·시각의 과거 중앙값 기준선으로 바꾸고, 프로모션·공휴일 같은 예정 이벤트는 주석 캘린더로 억제합니다. 문턱값은 과거 데이터로 backtest해 정하고, 정산 영향 여부로 심각도를 나눠 즉시 호출과 티켓을 분리합니다.</p></details>
+<details class="card"><summary>퀴즈 5. 컨슈머 lag가 50만 건이라는 알림이 왔습니다. 심각한 상황일까요?</summary><p>건수만으로는 알 수 없습니다. 토픽 처리량이 초당 10만 건이면 5초 지연이고, 초당 100건이면 약 1시간 반 지연입니다. lag는 시간 기준(가장 오래된 미처리 메시지의 나이)으로 측정하고 SLO와 비교해야 합니다.</p></details>
+<a class="lablink" data-lab="lab8"><b>🧪 실습 8: 데이터 품질 →</b><br>파이프라인은 멀쩡한데 데이터가 틀리는 6가지 장애(세그먼트 유실, 코드값 변경, null 급증, 중복, 지연, 단위 변경)를 품질 규칙으로 잡아 봅니다. 기준선 방식, 문턱값, WAP를 바꿔 탐지·오탐·공개된 틀린 데이터를 비교하고, 스키마 호환성 검사기도 써 봅니다.</a>
+<p><a href="m6-ads.html">← 모듈 6</a> · <a href="index.html">홈</a> · <a href="gcp.html">GCP 아키텍처 →</a></p>
+</main>
+<script src="glossary.js"></script><script src="site.js"></script></body></html>

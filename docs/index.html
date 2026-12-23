@@ -1,0 +1,53 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>광고 플랫폼 데이터 엔지니어링</title><link rel="stylesheet" href="style.css"></head><body>
+<main data-gloss>
+<h1>광고 플랫폼 데이터 엔지니어링 <span class="mut" style="font-size:1rem">백엔드 개발자를 위한 실무 가이드</span></h1>
+<p>광고 한 건이 화면에 나타나는 순간부터 광고주에게 청구서가 나가기까지, 데이터는 어떤 길을 지나고 각 구간에서 어떤 문제가 생길까요? 이 자료는 백엔드 개발자에게 익숙한 개념(트랜잭션, 샤딩, 멱등성, 큐, 캐시)에 빗대어 그 길을 따라갑니다.</p>
+<div class="card tip"><b>이 자료 사용법</b><br>
+① 점선 밑줄이 있는 용어에 <b>마우스를 올리면</b> 설명이 나옵니다(모바일은 탭). 전체 목록은 <a href="glossary.html">용어집</a>.<br>
+② 각 모듈 끝의 <b>🧪 실습</b> 링크는 로컬에서 실행하는 별도 실습 서비스로 연결됩니다(아래 실행 방법).<br>
+③ 모르는 도구가 나오면 <a href="tools.html">도구 사전</a>에서 "무엇이고, 왜 쓰고, 백엔드의 무엇과 비슷한지" 확인하세요.</div>
+
+<h2>전체 그림: 광고 한 건의 데이터 여정</h2>
+<div class="svgw"><svg viewBox="0 0 960 330" role="img" aria-label="광고 데이터 파이프라인">
+<defs><marker id="ar" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0L9,4.5L0,9z" fill="#888"/></marker></defs>
+<g stroke-width="2" class="bt">
+<rect x="10" y="40" width="120" height="70" rx="10" fill="#dbeafe" stroke="#2563eb"/><text x="70" y="70" text-anchor="middle">① 광고 서버</text><text x="70" y="90" text-anchor="middle">+ SDK</text>
+<rect x="180" y="40" width="120" height="70" rx="10" fill="#fde68a" stroke="#d97706"/><text x="240" y="70" text-anchor="middle">② Kafka</text><text x="240" y="90" text-anchor="middle">이벤트 로그</text>
+<rect x="350" y="40" width="140" height="70" rx="10" fill="#dcfce7" stroke="#16a34a"/><text x="420" y="70" text-anchor="middle">③ 스트림 처리</text><text x="420" y="90" text-anchor="middle">Flink / Spark SS</text>
+<rect x="540" y="10" width="150" height="60" rx="10" fill="#e9d5ff" stroke="#7c3aed"/><text x="615" y="36" text-anchor="middle">④a 실시간 OLAP</text><text x="615" y="54" text-anchor="middle">ClickHouse/Druid</text>
+<rect x="540" y="110" width="150" height="60" rx="10" fill="#e0e7ff" stroke="#4f46e5"/><text x="615" y="136" text-anchor="middle">④b 데이터 레이크</text><text x="615" y="154" text-anchor="middle">S3 + Parquet/Iceberg</text>
+<rect x="740" y="110" width="200" height="60" rx="10" fill="#fecaca" stroke="#dc2626"/><text x="840" y="136" text-anchor="middle">⑤ 배치 (Spark/Airflow)</text><text x="840" y="154" text-anchor="middle">정산 · 확정 리포트</text>
+<rect x="740" y="10" width="200" height="60" rx="10" fill="#fed7aa" stroke="#ea580c"/><text x="840" y="36" text-anchor="middle">대시보드 · 광고주 리포트</text><text x="840" y="54" text-anchor="middle">(속보)</text>
+<rect x="350" y="220" width="200" height="60" rx="10" fill="#e5e7eb" stroke="#6b7280"/><text x="450" y="246" text-anchor="middle">Redis · 예산/빈도 상태</text><text x="450" y="264" text-anchor="middle">pacing 피드백</text>
+</g>
+<g stroke="#888" stroke-width="2" fill="none" marker-end="url(#ar)"><path d="M130 75H178"/><path d="M300 75H348"/><path d="M490 60L538 40"/><path d="M490 90L538 135"/><path d="M690 40H738"/><path d="M690 140H738"/><path d="M420 112V218"/><path d="M350 250H70V112"/></g>
+<circle r="5" fill="#2563eb"><animateMotion dur="4s" repeatCount="indefinite" path="M130 75H178 M178 75H300 M300 75H348 M348 75H420"/></circle>
+<circle r="5" fill="#d97706"><animateMotion dur="3s" begin="1s" repeatCount="indefinite" path="M130 75H348"/></circle>
+<circle r="5" fill="#16a34a"><animateMotion dur="2.5s" begin=".5s" repeatCount="indefinite" path="M490 60L538 40"/></circle>
+<circle r="5" fill="#7c3aed"><animateMotion dur="2.5s" begin="1.2s" repeatCount="indefinite" path="M490 90L538 135"/></circle>
+<text x="14" y="310" class="mut">점의 흐름 = 이벤트 이동. ② Kafka가 버퍼/재생 가능한 원본, ④a는 몇 초 지연의 속보, ⑤는 하루 뒤 확정 정산.</text>
+</svg></div>
+
+<h2>학습 로드맵</h2>
+<div class="grid">
+<a class="card" href="m1-event-model.html" style="text-decoration:none;color:inherit"><b>모듈 1. 이벤트 모델링</b><br><span class="mut">상태 vs 사실, 광고 퍼널, 스키마·ID 설계, 조인과 어트리뷰션, <b>개인정보와 광고 데이터 분리(구조·프로세스)</b>, 스키마 진화</span><br><span class="tag">완료</span><span class="tag">실습 포함</span></a>
+<a class="card" href="m2-kafka.html" style="text-decoration:none;color:inherit"><b>모듈 2. 수집 & Kafka</b><br><span class="mut">로그 구조, 파티션 키, 컨슈머 그룹, offset 커밋, 전달 보장, <b>개인정보 관점의 토픽·클러스터 설계</b>, 운영 지표</span><br><span class="tag">완료</span><span class="tag">실습 포함</span></a>
+<a class="card" href="m3-stream.html" style="text-decoration:none;color:inherit"><b>모듈 3. 스트림 처리</b><br><span class="mut">윈도우, 워터마크, 상태·체크포인트, exactly-once, 광고 pacing, <b>동의·철회를 적용하는 프라이버시 게이트</b></span><br><span class="tag">완료</span><span class="tag">실습 포함</span></a>
+<a class="card" href="m4-storage.html" style="text-decoration:none;color:inherit"><b>모듈 4. 저장소</b><br><span class="mut">OLTP vs OLAP, 행/컬럼 저장과 인코딩, Parquet 구조, 파티셔닝·정렬·작은 파일, 레이크·웨어하우스·레이크하우스, ClickHouse 설계, 서빙 저장소, <b>저장소별 보존·삭제</b></span><br><span class="tag">신규</span><span class="tag">실습 5</span></a>
+<a class="card" href="m5-batch.html" style="text-decoration:none;color:inherit"><b>모듈 5. 배치와 워크플로</b><br><span class="mut">raw→clean→mart, Spark 처리 모델, <b>멱등 배치</b>, logical date, 지연 데이터 재집계, Airflow DAG, dbt, 대사, 광고 정산, 백필</span><br><span class="tag">신규</span><span class="tag">실습 6</span></a>
+<a class="card" href="m6-ads.html" style="text-decoration:none;color:inherit"><b>모듈 6. 광고 도메인 심화</b><br><span class="mut">서빙 루프, 경매 지표, <b>예산 pacing과 리포트 지연</b>, 분산 예산 lease, 빈도 제한 동시성, 어트리뷰션, IVT, 측정 차이, 개인정보 제약 속 측정</span><br><span class="tag">신규</span><span class="tag">실습 7</span></a>
+<a class="card" href="m7-ops.html" style="text-decoration:none;color:inherit"><b>모듈 7. 운영과 데이터 품질</b><br><span class="mut">조용한 실패, 스키마 호환성·데이터 계약, 품질 규칙, Write-Audit-Publish, 계절성 이상 탐지, 데이터 SLO, 리니지, 장애 대응, 비용, <b>개인정보 운영</b></span><br><span class="tag">신규</span><span class="tag">실습 8</span></a>
+<a class="card" href="gcp.html" style="text-decoration:none;color:inherit"><b>GCP 수집·처리 아키텍처</b><br><span class="mut">모듈 1~3 개념을 GCP로: Cloud Run 수집기, Pub/Sub, Dataflow, BigQuery, Bigtable·Memorystore, Composer·Dataform, <b>개인정보 3구역을 프로젝트·VPC SC로</b>, 지표·비용·로드맵</span><br><span class="tag">신규</span></a>
+<a class="card" href="tools.html" style="text-decoration:none;color:inherit"><b>도구 사전</b><br><span class="mut">Kafka, Flink, Spark, Airflow, ClickHouse, Druid, Iceberg, Redis … 왜/언제/비유</span><br><span class="tag">신규</span></a>
+<a class="card" data-lab="privacy" style="text-decoration:none;color:inherit"><b>🧪 실습 4. 개인정보 분리</b><br><span class="mut">모듈 1~3의 개인정보 절과 연결된 실습: 재식별 공격, PII 유입, 철회 전파</span><br><span class="tag">신규</span></a>
+</div>
+
+<h2>실습 서비스 실행 방법 (로컬)</h2>
+<p>학습 문서는 정적 HTML이라 더블클릭만으로 열립니다. 실습은 별도의 작은 웹 서비스(Node.js, 외부 패키지 없음, 메모리 약 50MB)로, 서버 안에 <b>미니 Kafka</b>와 <b>미니 스트림 프로세서</b>가 구현되어 있어 offset 커밋, 리밸런스, 재처리를 직접 조작해 볼 수 있습니다.</p>
+<pre>cd ~/cong-work/util-work/de-learning/lab
+node server.js          # → http://localhost:3000
+# 포트 변경: PORT=4000 node server.js</pre>
+<p class="mut">Docker, Kafka 설치 불필요. 실제 Kafka와 개념/동작이 같도록 단순화한 모형이며, 어디가 단순화인지는 각 실습 화면에 표시합니다.</p>
+<a class="lablink" data-lab=""><b>🧪 실습 서비스 열기 →</b> (서버가 실행 중이어야 합니다)</a>
+</main>
+<script src="glossary.js"></script><script src="site.js"></script></body></html>
