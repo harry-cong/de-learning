@@ -1,6 +1,6 @@
-// 실습 API 라우터. 브라우저(lab.js)와 로컬 서버(server.js)가 같은 코드를 쓴다.
+// 실습 API 라우터. 실습 화면(lab.js의 api())이 브라우저 안에서 호출한다. 서버 없이 동작.
 // - 실습 모형은 접두어별로 처음 쓰일 때만 불러온다(실습 1 화면은 events.js만 받음).
-// - 입력값 상한(clamp)은 여기서 한 번만 건다. 브라우저/서버 어디서 호출하든 같은 규칙.
+// - 입력값 상한(clamp)은 여기서 한 번만 건다(브라우저가 멈출 만큼 큰 입력 방지).
 const loaders={
   e:()=>import('./events.js').then(m=>new m.EventLab()),
   k:()=>import('./kafka.js').then(m=>new m.MiniKafka()),

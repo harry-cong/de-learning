@@ -34,6 +34,10 @@
    - (2026-12-24, 2a 완료) 모형을 `lab/core/`로 옮겨 ES 모듈화(`lab/package.json` type=module). 라우팅·입력 상한은 `core/api.js` 한 곳(브라우저·서버 공용, 접두어별 지연 로딩). `public/lab.js`의 `api()`는 `IN_BROWSER` 정규식(현재 e|k|s = 실습 1~3)에 맞으면 브라우저에서 직접 실행, 아니면 `/api/*` fetch(공개 사이트에선 JSON이 아니면 "로컬 서버에서 실행" 안내 토스트). 2b에서 정규식에 p|st|b|ad|q 추가하면 됨.
    - URL 구조 통일: 로컬 서버도 `/`=docs, `/lab/`=public, `/lab/core/`=core (예전 `/docs/…`, `/lab1` 경로 폐기). 실습 페이지 링크는 전부 상대경로, `site.js`는 같은 사이트 `lab/`로 연결(file://로 연 경우만 localhost:3000/lab).
    - 검증: 정적 서버(`/de-learning/` 하위 경로, API 없음)에서 lab1 s=1..4, lab2 hot/crash/fix/replay, lab3 s=1..4 모두 정상 · lab5는 안내 토스트. 로컬 서버(PORT=3123)에서 실습 1~8 시나리오, 경로 탈출(`..`, `%2e%2e`) 404, 입력 상한 동작 확인.
+   - (2026-12-24, 2b 완료) 실습 4~8도 브라우저 실행. `privacy.js`의 node:crypto → `core/sha256.js`(동기식 SHA-256/HMAC, 직접 구현) + 비밀키는 `crypto.getRandomValues`. 이유: Web Crypto(subtle)는 비동기 전용인데 모형이 `key()`를 동기 호출(생성자 포함). `lab/test/sha256.test.js`가 NIST·RFC 4231 벡터와 node:crypto 대조(CI에서 실행). 학습용 가명 키 계산에만 쓰고 실서비스엔 플랫폼 암호 라이브러리를 쓰라고 주석에 명시.
+   - 서버 API(`/api/*`) 제거: `lab.js`의 fetch 경로 삭제, `server.js`는 정적 서빙만(잘못된 % 인코딩 → 400). `core/api.js`의 라우트 테이블은 브라우저 내부 호출용으로 유지.
+   - 실습 5의 20만 행 생성은 페이지 로드 시 1회 약 0.8초(저사양 기준) → Web Worker는 복잡도 대비 이득이 작아 보류.
+   - 검증: 정적 서버에서 privacy A~E, lab5 1~5, lab6 A~F, lab7 1~5·fasync, lab8 1~5 + 1~3 표본 — 서버 버전과 같은 결과(예: privacy A 80/80 → HMAC 0, C 118명/316건).
    - 3단계 메모: `?s=` 값을 `querySelector('[data-s="'+q+'"]')`에 그대로 넣음 → `CSS.escape` 적용 필요(XSS는 아니고 선택자 오류 수준).
 
 ## 3. 현재 산출물 구조

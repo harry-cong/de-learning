@@ -1,6 +1,6 @@
 // 실습 4(개인정보): 회원 구역(A) → 수집 게이트웨이/동의(B) → 광고 구역(C) 모형.
 // 단순화: 단일 프로세스 메모리, 사용자 200명, 이벤트는 즉시 처리(일부만 지연 큐), 법적 판단은 다루지 않음.
-import crypto from 'node:crypto';   // 2b단계에서 Web Crypto로 교체 예정
+import {sha256,hmacSha256,toHex,toBase64url} from './sha256.js';   // 브라우저·Node 공용 (동기식)
 import {rng} from './rng.js';
 
 const ZERO_ADID='00000000-0000-0000-0000-000000000000';
@@ -15,7 +15,7 @@ class PrivacyLab{
   reset(cfg={}){
     this.cfg=Object.assign({keyMode:'hmac',allowlist:true,piiScan:true,consentRule:'restrictive',k:20,blockSensitive:true,segConsumer:true},cfg);
     const r=this.r=rng(2026);
-    this.secret='K_ad_2026H2:'+crypto.randomBytes(16).toString('hex');   // KMS에만 있다고 가정
+    this.secret='K_ad_2026H2:'+toHex(globalThis.crypto.getRandomValues(new Uint8Array(16)));   // KMS에만 있다고 가정
     const uuid=()=>Array.from({length:32},()=>Math.floor(r()*16).toString(16)).join('').replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/,'$1-$2-$3-$4-$5');
     this.users=[];
     for(let i=0;i<200;i++){
@@ -43,8 +43,8 @@ class PrivacyLab{
     if(!adid||adid===ZERO_ADID)return null;
     const m=this.cfg.keyMode,v='adid:'+adid.toLowerCase();
     if(m==='raw')return adid;
-    if(m==='sha256')return crypto.createHash('sha256').update(v).digest('hex').slice(0,22);
-    return crypto.createHmac('sha256',this.secret).update(v).digest('base64url').slice(0,22);
+    if(m==='sha256')return toHex(sha256(v)).slice(0,22);
+    return toBase64url(hmacSha256(this.secret,v)).slice(0,22);
   }
   ageBand(b){const a=2026-b;return a<14?'child':a<20?'10대':a<30?'20대':a<40?'30대':a<50?'40대':'50대+'}
   publishAttr(u){const k=this.key(u.adid);if(!k)return;
@@ -122,7 +122,7 @@ class PrivacyLab{
     const segOf=k=>[...this.C.seg.entries()].filter(([,s])=>s.has(k)).map(([c])=>c);
     const hits=[];
     for(const u of pool){
-      const tries=[u.adid,crypto.createHash('sha256').update('adid:'+u.adid.toLowerCase()).digest('hex').slice(0,22)];   // 공격자는 비밀키를 모름
+      const tries=[u.adid,toHex(sha256('adid:'+u.adid.toLowerCase())).slice(0,22)];   // 공격자는 비밀키를 모름
       const t=tries.find(t=>keys.has(t)),k=t&&keys.get(t);
       if(k)hits.push({phone:u.phone.replace(/-(\d{4})-/,'-****-'),segments:segOf(k)});
     }

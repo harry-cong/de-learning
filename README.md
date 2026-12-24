@@ -8,10 +8,10 @@
   - 점선 밑줄 용어에 마우스를 올리면 설명 표시 (`glossary.js` 한 곳에서 관리)
 - `lab/` — 실습 (외부 패키지 없음)
   - `core/` 실습 모형 ES 모듈 — 브라우저와 Node가 같은 코드를 씀
-    - `api.js` 라우터(입력 상한 포함) · `kafka.js` 미니 Kafka · `stream.js` 미니 스트림 프로세서 · `events.js` 이벤트 퍼널 · `privacy.js` 개인정보 분리
+    - `api.js` 라우터(입력 상한 포함) · `sha256.js` 동기식 SHA-256/HMAC(실습 4 가명 키) · `kafka.js` 미니 Kafka · `stream.js` 미니 스트림 프로세서 · `events.js` 이벤트 퍼널 · `privacy.js` 개인정보 분리
     - `storage.js` 저장소 레이아웃(실습 5) · `batch.js` 정산 배치(실습 6) · `ads.js` pacing·빈도·어트리뷰션·IVT(실습 7) · `quality.js` 데이터 품질(실습 8)
-  - `public/` 화면 (`lab.js`의 `api()`가 브라우저 실행 실습은 `core/api.js`를 직접 호출)
-  - `server.js` 로컬 개발 서버 (공개 사이트와 같은 URL 구조)
+  - `public/` 화면 (`lab.js`의 `api()`가 `core/api.js`를 브라우저 안에서 직접 호출 — 서버 API 없음)
+  - `server.js` 로컬 정적 서버 (공개 사이트와 같은 URL 구조) · `test/` 단위 테스트 (`node --test lab/test/*.test.js`)
 
 ## 실습 서비스 실행
 ```
@@ -29,4 +29,5 @@ PORT=4000 node server.js                     # 포트 변경
 - 공개 주소: https://harry-cong.github.io/de-learning/
 - `main` 브랜치에 푸시하면 `.github/workflows/pages.yml`이 `scripts/build-site.sh`로 `_site/`를 조립해 배포한다.
 - 배포 구조: `/` 문서, `/lab/` 실습 화면, `/lab/core/` 실습 모형(브라우저에서 실행). 서버 코드는 배포하지 않는다.
-- 공개 사이트에서 동작하는 실습: 1~3. 실습 4~8은 브라우저 실행으로 옮기는 중이며 그 전까지는 로컬 서버에서 실행한다.
+- 실습 1~8 모두 브라우저 안에서 실행된다(방문자별 상태 분리, 서버로 보내는 데이터 없음).
+- CI: JS 문법 검사 + 단위 테스트를 통과해야 배포된다.
