@@ -38,7 +38,10 @@
    - 서버 API(`/api/*`) 제거: `lab.js`의 fetch 경로 삭제, `server.js`는 정적 서빙만(잘못된 % 인코딩 → 400). `core/api.js`의 라우트 테이블은 브라우저 내부 호출용으로 유지.
    - 실습 5의 20만 행 생성은 페이지 로드 시 1회 약 0.8초(저사양 기준) → Web Worker는 복잡도 대비 이득이 작아 보류.
    - 검증: 정적 서버에서 privacy A~E, lab5 1~5, lab6 A~F, lab7 1~5·fasync, lab8 1~5 + 1~3 표본 — 서버 버전과 같은 결과(예: privacy A 80/80 → HMAC 0, C 118명/316건).
-   - 3단계 메모: `?s=` 값을 `querySelector('[data-s="'+q+'"]')`에 그대로 넣음 → `CSS.escape` 적용 필요(XSS는 아니고 선택자 오류 수준).
+   - (2026-12-24, 3단계 완료) 인라인 스크립트 9개 → `<페이지>.page.js`(docs/glossary.page.js, lab/public/lab*.page.js·privacy.page.js). 모든 HTML에 CSP·referrer `<meta>`(정책 전문은 README "보안 정책"). `scripts/check-html.mjs`가 CI에서 CSP 필수 지시어·인라인 스크립트·on* 속성·javascript:·외부 스크립트/스타일·noopener 누락을 검사(일부러 위반을 넣어 탐지 확인). `?s=`는 `CSS.escape` 적용, privacy의 `SC[_q]`는 `Object.hasOwn`.
+   - innerHTML 점검 결론: 자유 텍스트 입력이 없음(number 25·checkbox 18·select 31, 용어집 검색어는 화면에 다시 쓰지 않음) → 렌더 값은 모형이 만든 데이터뿐. 그래도 CSP가 주입 스크립트 실행을 막는 2차 방어.
+   - 검증: 헤드리스 Chrome `--enable-logging=stderr`로 콘솔 수집(일부러 넣은 인라인 스크립트가 차단·기록되는 것 먼저 확인) → 문서 12페이지 + 실습 시나리오 10개 + 조작된 `?s=`(`__proto__`, 선택자 주입) 모두 콘솔 오류 0. file://로 연 문서도 정상.
+   - 한계: Pages는 헤더 설정 불가 → frame-ancestors 미적용(README에 기록).
 
 ## 3. 현재 산출물 구조
 ```
@@ -107,4 +110,5 @@ cd lab && node server.js                       # http://localhost:3000
 ## 7. 작업 스타일 메모
 - 사용자는 계획(plan mode) 승인 흐름을 사용함. 큰 방향 변경 시 요구사항을 이 문서 2절에 추가할 것.
 - 기능을 바꾸면 **헤드리스 Chrome으로 직접 실행해 결과를 확인**한 뒤 보고. 확인하지 못한 것은 솔직히 구분해서 보고(예: 호버 동작).
+- 새 페이지/스크립트 규칙: 인라인 `<script>`·`on*=` 금지, `<head>`에 CSP·referrer meta 복사, 외부 리소스 금지. `node scripts/check-html.mjs`로 확인.
 - 커밋 규칙: 2026-12-23부터 git 저장소(origin = GitHub harry-cong/de-learning). main 푸시 = 공개 사이트 배포이므로 검증 후 푸시. 단계별 계획 진행은 사용자 승인됨.

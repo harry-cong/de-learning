@@ -30,4 +30,11 @@ PORT=4000 node server.js                     # 포트 변경
 - `main` 브랜치에 푸시하면 `.github/workflows/pages.yml`이 `scripts/build-site.sh`로 `_site/`를 조립해 배포한다.
 - 배포 구조: `/` 문서, `/lab/` 실습 화면, `/lab/core/` 실습 모형(브라우저에서 실행). 서버 코드는 배포하지 않는다.
 - 실습 1~8 모두 브라우저 안에서 실행된다(방문자별 상태 분리, 서버로 보내는 데이터 없음).
-- CI: JS 문법 검사 + 단위 테스트를 통과해야 배포된다.
+- CI: JS 문법 검사 + 보안 규칙 검사(`scripts/check-html.mjs`) + 단위 테스트를 통과해야 배포된다.
+
+## 보안 정책
+- 서버 코드 없음(정적 파일만 배포), 외부 CDN·라이브러리·폰트 없음, 실습 데이터는 브라우저 탭 밖으로 나가지 않음.
+- 모든 HTML에 CSP `<meta>`: `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'none'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'` + `Referrer-Policy: no-referrer`.
+  - 인라인 `<script>`·`on*=` 속성 금지 → 페이지 스크립트는 `<페이지>.page.js`로 분리. 새 페이지도 같은 규칙(어기면 CI 실패).
+  - `style-src 'unsafe-inline'`은 의도적 허용(스타일 속성이 많음). 스크립트 실행은 막히므로 위험이 낮다고 판단.
+- 한계: GitHub Pages는 응답 헤더를 바꿀 수 없어 `frame-ancestors`(클릭재킹 방지)·HSTS 세부 설정은 적용 불가. 상태를 바꾸는 서버 동작이 없어 영향은 작다. 필요해지면 헤더를 지원하는 호스팅(Cloudflare Pages 등)으로 이전.

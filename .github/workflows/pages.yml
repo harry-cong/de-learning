@@ -23,6 +23,8 @@ jobs:
           persist-credentials: false
       - name: Check JS syntax
         run: for f in lab/*.js lab/core/*.js lab/public/*.js docs/*.js; do node --check "$f"; done
+      - name: Security rules (CSP, no inline scripts)
+        run: node scripts/check-html.mjs
       - name: Unit tests
         run: node --test lab/test/*.test.js
       - name: Build site

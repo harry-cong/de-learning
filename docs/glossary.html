@@ -1,12 +1,6 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>용어집</title><link rel="stylesheet" href="style.css"></head><body>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'none'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><title>용어집</title><link rel="stylesheet" href="style.css"></head><body>
 <main><h1>용어집</h1><p class="mut">본문의 점선 밑줄 용어와 같은 데이터입니다. 검색해서 찾아보세요.</p>
 <input id="q" placeholder="용어 검색 (예: offset, 워터마크)" style="width:100%;padding:8px 12px;font-size:1rem;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg)">
 <div id="list"></div></main>
 <script src="glossary.js"></script><script src="site.js"></script>
-<script>
-const L=document.getElementById('list'),q=document.getElementById('q');
-function r(){const s=q.value.trim().toLowerCase();const groups={};
- GLOSSARY.filter(e=>!s||(e.t+e.d+e.a.join(' ')).toLowerCase().includes(s)).forEach(e=>(groups[e.g]=groups[e.g]||[]).push(e));
- L.innerHTML=Object.entries(groups).map(([g,a])=>`<h2>${g}</h2>`+a.map(e=>`<div class="card"><b>${e.t}</b><br>${e.d}</div>`).join('')).join('')||'<p class="mut">검색 결과 없음</p>'}
-q.oninput=r;r();
-</script></body></html>
+<script src="glossary.page.js"></script></body></html>

@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GCP 수집·처리 아키텍처</title><link rel="stylesheet" href="style.css"></head><body>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'none'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GCP 수집·처리 아키텍처</title><link rel="stylesheet" href="style.css"></head><body>
 <main data-gloss>
 <h1>GCP 기준 광고 데이터 수집·처리 아키텍처</h1>
 <div class="card tip"><b>이 문서의 목표</b> ① 모듈 1~3에서 배운 개념(로그, 파티션, 커밋, 윈도우, 워터마크, 개인정보 분리)이 GCP의 어떤 서비스로 구현되는지 연결한다 ② 광고 플랫폼의 <b>수집 → 처리 → 저장 → 서빙</b> 전 구간에 쓸 GCP 서비스와 그 선택 근거를 설명한다 ③ 실제로 만들 때 필요한 설정·코드·운영 지표·비용 감각을 갖춘다 ④ 개인정보 3구역 구조를 GCP 프로젝트/권한 경계로 옮긴다.</div>
