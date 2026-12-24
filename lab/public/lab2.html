@@ -1,7 +1,7 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>실습 2 미니 Kafka</title><link rel="stylesheet" href="/docs/style.css"><link rel="stylesheet" href="lab.css"></head><body>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>실습 2 미니 Kafka</title><link rel="stylesheet" href="../style.css"><link rel="stylesheet" href="lab.css"></head><body>
 <main data-gloss>
 <h1>🧪 실습 2. 미니 Kafka</h1>
-<p class="mut">관련 문서: <a href="/docs/m2-kafka.html">모듈 2. 수집 & Kafka</a></p>
+<p class="mut">관련 문서: <a href="../m2-kafka.html">모듈 2. 수집 & Kafka</a></p>
 <div class="hint"><b>구성</b> 토픽 <code>ad-click</code> 1개, 컨슈머 그룹 <code>billing</code> 1개. 컨슈머가 <b>poll</b>하면 메시지를 읽어 즉시 <b>과금(ledger)</b>하고, <b>commit</b>해야 offset이 기록됩니다. 커밋하지 않고 죽으면 어떻게 되는지 직접 확인하세요.</div>
 
 <h2>1. 토픽 만들기 & 메시지 보내기</h2>
@@ -97,6 +97,6 @@ api('GET','/api/k/state').then(render);
 
 const _q=new URLSearchParams(location.search).get('s');if(_q)setTimeout(()=>{const b=document.querySelector('[data-s="'+_q+'"]');b&&b.click()},400);
 </script>
-<p><a href="/">← 실습 홈</a></p>
+<p><a href="index.html">← 실습 홈</a></p>
 </main>
-<script src="/docs/glossary.js"></script><script src="/docs/site.js" data-base="/docs/" data-labhost="self"></script></body></html>
+<script src="../glossary.js"></script><script src="../site.js" data-base="../" data-labhost="self"></script></body></html>

@@ -1,7 +1,7 @@
 // 실습 4(개인정보): 회원 구역(A) → 수집 게이트웨이/동의(B) → 광고 구역(C) 모형.
 // 단순화: 단일 프로세스 메모리, 사용자 200명, 이벤트는 즉시 처리(일부만 지연 큐), 법적 판단은 다루지 않음.
-const crypto=require('crypto');
-const {rng}=require('./rng');
+import crypto from 'node:crypto';   // 2b단계에서 Web Crypto로 교체 예정
+import {rng} from './rng.js';
 
 const ZERO_ADID='00000000-0000-0000-0000-000000000000';
 const CATS=[['game',20],['shopping',25],['travel',15],['finance',12],['beauty',12],['sports',12],['health:diabetes',2],['religion',2]];
@@ -154,4 +154,4 @@ class PrivacyLab{
       segments:this.segments(),log:this.log};
   }
 }
-module.exports={PrivacyLab};
+export {PrivacyLab};

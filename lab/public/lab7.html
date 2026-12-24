@@ -1,7 +1,7 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>실습 7 광고 시뮬레이터</title><link rel="stylesheet" href="/docs/style.css"><link rel="stylesheet" href="lab.css"></head><body>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>실습 7 광고 시뮬레이터</title><link rel="stylesheet" href="../style.css"><link rel="stylesheet" href="lab.css"></head><body>
 <main data-gloss>
 <h1>🧪 실습 7. 광고 시뮬레이터: pacing · 빈도 제한 · 어트리뷰션 · 부정 클릭</h1>
-<p class="mut">관련 문서: <a href="/docs/m6-ads.html">모듈 6. 광고 도메인 심화</a></p>
+<p class="mut">관련 문서: <a href="../m6-ads.html">모듈 6. 광고 도메인 심화</a></p>
 <div class="card warn"><b>이 모형이 단순화한 것</b> 네 시뮬레이터 모두 시드가 고정된 결정적 계산이라 같은 설정이면 같은 결과가 나옵니다. 경매·입찰가·품질 점수는 빼고, 각 주제의 <b>데이터 흐름(지연, 동시성, 윈도우, 규칙)</b>만 남겼습니다. 숫자의 절대값보다 설정을 바꿨을 때의 <b>변화 방향</b>을 보세요.</div>
 
 <h2>1. 예산 pacing</h2>
@@ -119,6 +119,6 @@ const irun=()=>A('ivt',{dc:$('idc').checked,ua:$('iua').checked,freq:+$('ifr').v
 prun();frun();arun();irun();
 const q=new URLSearchParams(location.search).get('s');if(q){setTimeout(()=>{const b=document.querySelector('[data-p="'+q+'"]');if(b)b.click();else if(q[0]==='f'){$('fm').value=q.slice(1)||'async';frun()}},300)}
 </script>
-<p><a href="/">← 실습 홈</a></p>
+<p><a href="index.html">← 실습 홈</a></p>
 </main>
-<script src="/docs/glossary.js"></script><script src="/docs/site.js" data-base="/docs/" data-labhost="self"></script></body></html>
+<script src="../glossary.js"></script><script src="../site.js" data-base="../" data-labhost="self"></script></body></html>

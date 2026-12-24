@@ -3,17 +3,20 @@
 const G=window.GLOSSARY||[];
 const NAV=[['index.html','홈'],['m1-event-model.html','1 이벤트'],['m2-kafka.html','2 Kafka'],['m3-stream.html','3 스트림'],['m4-storage.html','4 저장소'],['m5-batch.html','5 배치'],['m6-ads.html','6 광고'],['m7-ops.html','7 운영'],['gcp.html','GCP 아키텍처'],['tools.html','도구 사전'],['glossary.html','용어집']];
 const base=(document.currentScript&&document.currentScript.dataset.base)||'';
-let labUrl=(document.currentScript&&document.currentScript.dataset.labhost)||'http://localhost:3000';
-if(labUrl==='self')labUrl=location.origin;
+// 실습 위치: 문서와 같은 사이트의 lab/ (GitHub Pages·로컬 서버 모두 /lab/).
+// 파일을 더블클릭해 연 경우(file://)만 로컬 서버로 연결한다.
+const labHost=document.currentScript&&document.currentScript.dataset.labhost;
+const labUrl=labHost==='self'?'.':location.protocol==='file:'?'http://localhost:3000/lab':base+'lab';
 window.LAB_URL=labUrl;
+const labHref=l=>{const [name,q]=String(l||'').split('?');return labUrl+'/'+(name?name+'.html':'')+(q?'?'+q:'')};
 document.addEventListener('DOMContentLoaded',()=>{
   // nav
   const cur=location.pathname.split('/').pop()||'index.html';
   const nav=document.createElement('nav');nav.className='top';
-  nav.innerHTML=NAV.map(([h,t])=>`<a href="${base}${h}" class="${h===cur?'cur':''}">${t}</a>`).join('')+`<a href="${labUrl}" class="lab-btn" target="_blank" rel="noopener">🧪 실습 서비스</a>`;
+  nav.innerHTML=NAV.map(([h,t])=>`<a href="${base}${h}" class="${h===cur?'cur':''}">${t}</a>`).join('')+`<a href="${labHref('')}" class="lab-btn" target="_blank" rel="noopener">🧪 실습 서비스</a>`;
   document.body.prepend(nav);
   // lab links placeholder
-  document.querySelectorAll('[data-lab]').forEach(a=>{a.href=labUrl+'/'+a.dataset.lab;a.target='_blank';a.rel='noopener'});
+  document.querySelectorAll('[data-lab]').forEach(a=>{a.href=labHref(a.dataset.lab);a.target='_blank';a.rel='noopener'});
   // tooltip
   const tip=document.createElement('div');tip.id='tip';tip.setAttribute('role','tooltip');document.body.appendChild(tip);
   const byKey={};G.forEach(e=>byKey[e.k]=e);

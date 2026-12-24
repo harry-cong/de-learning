@@ -1,6 +1,6 @@
 // 학습용 미니 Kafka: 토픽 1개, 컨슈머 그룹 1개("billing").
 // 단순화: 단일 브로커(복제 없음), 메모리 저장, range 방식 파티션 할당, 하트비트/세션 타임아웃 없음.
-const {rng,hash}=require('./rng');
+import {rng,hash} from './rng.js';
 
 class MiniKafka{
   constructor(){this.reset(3)}
@@ -109,4 +109,4 @@ class MiniKafka{
     };
   }
 }
-module.exports={MiniKafka};
+export {MiniKafka};

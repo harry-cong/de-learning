@@ -1,9 +1,9 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>실습 6 정산 배치</title><link rel="stylesheet" href="/docs/style.css"><link rel="stylesheet" href="lab.css">
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>실습 6 정산 배치</title><link rel="stylesheet" href="../style.css"><link rel="stylesheet" href="lab.css">
 <style>.chip{display:inline-block;font-size:.72rem;padding:0 7px;border-radius:9px;margin:1px;border:1px solid var(--bd)}.chip.ok{background:#dcfce7;color:#14532d}.chip.fail{background:#fecaca;color:#7f1d1d}.chip.skip{background:#e5e7eb;color:#374151}
 td.bad,td .bad{color:var(--bad);font-weight:600}td.ok{color:var(--ok)}</style></head><body>
 <main data-gloss>
 <h1>🧪 실습 6. 정산 배치: 멱등성 · 재시도 · 지연 도착 · 백필 · 대사</h1>
-<p class="mut">관련 문서: <a href="/docs/m5-batch.html">모듈 5. 배치와 워크플로</a></p>
+<p class="mut">관련 문서: <a href="../m5-batch.html">모듈 5. 배치와 워크플로</a></p>
 <div class="hint"><b>구성</b> 12-01 ~ 12-07의 클릭 이벤트(하루 약 2,000건)가 날마다 레이크의 <code>raw/dt=…</code> 파티션에 도착합니다. 3%는 하루~이틀 늦게, 2%는 같은 event_id로 한 번 더(클라이언트 재전송) 도착합니다. <b>매일 새벽 스케줄러</b>가 전날 dt의 정산 배치(DAG)를 실행해 <b>정산 원장</b>(dt × 캠페인별 클릭 수·비용)에 씁니다. 광고주 청구액은 원장 합계입니다.
 <br>"정답"은 중복을 뺀 실제 클릭 전체(아직 도착하지 않은 것 포함)이고, "실시간"은 스트림 속보(같은 날 중복만 걸러냄)입니다.</div>
 <div class="card warn"><b>이 모형이 단순화한 것</b> 캠페인 8개, 테이블 하나, 오케스트레이터 재시도(retries)만 구현했습니다. 실패는 "쓰기 단계에서 절반만 쓰고 죽는" 한 가지 유형입니다. "원자적 쓰기"는 스테이징 테이블에 쓴 뒤 한 번에 교체(또는 트랜잭션)하는 방식을 뜻합니다.</div>
@@ -92,6 +92,6 @@ document.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{const[c,f,t
  try{await P('reset',c);await f();render(await api('GET','/api/b/state'));$('story').innerHTML=t}catch(e){toast(e.message)}});
 api('GET','/api/b/state').then(s=>{render(s);const q=new URLSearchParams(location.search).get('s');if(q){const b=document.querySelector('[data-s="'+q+'"]');b&&b.click()}}).catch(e=>toast(e.message));
 </script>
-<p><a href="/">← 실습 홈</a></p>
+<p><a href="index.html">← 실습 홈</a></p>
 </main>
-<script src="/docs/glossary.js"></script><script src="/docs/site.js" data-base="/docs/" data-labhost="self"></script></body></html>
+<script src="../glossary.js"></script><script src="../site.js" data-base="../" data-labhost="self"></script></body></html>

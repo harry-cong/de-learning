@@ -2,7 +2,7 @@
 // 시간별 파티션 10일치(240개)의 요약 지표를 만들고, 마지막 3일(72시간)에 장애를 심는다.
 // 사용자가 켠 품질 규칙을 마지막 3일에 적용해 무엇을 잡고, 무엇을 놓치고, 무엇을 잘못 울리는지 보여준다.
 // 단순화: 행 단위 데이터가 아니라 파티션 요약 통계만 다룬다(실제 도구도 결국 이런 지표를 계산한다).
-const {rng}=require('./rng');
+import {rng} from './rng.js';
 const H=240,EVAL=168;
 const INC={
   ios_drop:{name:'iOS SDK 배포 버그: iOS 이벤트 65% 유실',from:180,to:200,metric:['vol_total','vol_seg']},
@@ -72,4 +72,4 @@ function run(b){
   const badPublished=out.filter(o=>o.bad&&!o.blocked).length,goodBlocked=out.filter(o=>!o.bad&&o.blocked).length;
   return {rules:R,baseline:baseMode,wap,hours:out,incidents,falseAlarms,alertHours,badPublished,goodBlocked,badHours:out.filter(o=>o.bad).length,promo:hourName(PROMO),incDefs:Object.fromEntries(Object.entries(INC).map(([k,v])=>[k,v.name]))};
 }
-module.exports={quality:run};
+export {run as quality};

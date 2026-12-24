@@ -1,7 +1,7 @@
 // 실습 5: 저장소 레이아웃 비교 (행 저장 vs 컬럼 저장 vs 파티션 vs 정렬+통계)
 // 같은 샘플 광고 로그를 4가지 방식으로 "저장"했다고 가정하고, 질의별로 읽어야 하는 바이트·파일·row group을 계산한다.
 // 인코딩 크기는 실제 값으로 계산(사전/RLE/델타/plain 중 최소). zstd 같은 범용 압축은 반영하지 않는다.
-const {rng}=require('./rng');
+import {rng} from './rng.js';
 
 const DAYS=14,N=200000,SCALE=5000,BASE=Date.UTC(2026,11,1)/1000;
 const dtName=d=>'2026-12-'+String(d+1).padStart(2,'0');
@@ -151,4 +151,4 @@ class StorageLab{
     return `SELECT ${sc}\nFROM ad_events${w.length?'\nWHERE '+w.join('\n  AND '):''}${gb&&agg!=='rows'?'\nGROUP BY '+gb+'\nORDER BY 2 DESC':''}${agg==='rows'?'\nLIMIT 10':''};`;
   }
 }
-module.exports={StorageLab};
+export {StorageLab};

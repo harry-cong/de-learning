@@ -1,7 +1,7 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>실습 1 이벤트 퍼널</title><link rel="stylesheet" href="/docs/style.css"><link rel="stylesheet" href="lab.css"></head><body>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>실습 1 이벤트 퍼널</title><link rel="stylesheet" href="../style.css"><link rel="stylesheet" href="lab.css"></head><body>
 <main data-gloss>
 <h1>🧪 실습 1. 이벤트 퍼널과 집계</h1>
-<p class="mut">관련 문서: <a href="/docs/m1-event-model.html">모듈 1. 이벤트 모델링</a></p>
+<p class="mut">관련 문서: <a href="../m1-event-model.html">모듈 1. 이벤트 모델링</a></p>
 <div class="hint"><b>무엇을 확인하나요?</b> 같은 원본 이벤트라도 <b>① 중복 전송 ② request_id 유실 ③ click에 차원(placement) 복사 여부</b>에 따라 리포트의 클릭 수·CTR이 달라지고, 과금 건수가 틀어집니다. 옵션을 바꿔 가며 "실제 값"과 비교하세요.</div>
 
 <h2>1단계. 이벤트 생성</h2>
@@ -61,6 +61,6 @@ gen().catch(e=>toast(e.message));
 
 const _q=new URLSearchParams(location.search).get('s');if(_q)setTimeout(()=>{const b=document.querySelector('[data-s="'+_q+'"]');b&&b.click()},400);
 </script>
-<p><a href="/">← 실습 홈</a></p>
+<p><a href="index.html">← 실습 홈</a></p>
 </main>
-<script src="/docs/glossary.js"></script><script src="/docs/site.js" data-base="/docs/" data-labhost="self"></script></body></html>
+<script src="../glossary.js"></script><script src="../site.js" data-base="../" data-labhost="self"></script></body></html>

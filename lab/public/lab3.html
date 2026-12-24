@@ -1,7 +1,7 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>실습 3 스트림 프로세서</title><link rel="stylesheet" href="/docs/style.css"><link rel="stylesheet" href="lab.css"></head><body>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>실습 3 스트림 프로세서</title><link rel="stylesheet" href="../style.css"><link rel="stylesheet" href="lab.css"></head><body>
 <main data-gloss>
 <h1>🧪 실습 3. 스트림 프로세서</h1>
-<p class="mut">관련 문서: <a href="/docs/m3-stream.html">모듈 3. 스트림 처리</a></p>
+<p class="mut">관련 문서: <a href="../m3-stream.html">모듈 3. 스트림 처리</a></p>
 <div class="hint"><b>구성</b> 사건 시각(event time) 0~240초 동안 발생한 클릭 300건이 <b>지연되어 도착</b>합니다. 서버의 스트림 프로세서가 도착 순서대로 한 건씩 처리하며 <b>1분 tumbling window</b>로 클릭 수를 집계하고, 윈도우 결과를 외부 싱크(DB 역할)에 씁니다. 버튼으로 처리 속도를 조절하고, 중간에 💥 크래시를 일으켜 보세요.</div>
 
 <h2>1. 설정 후 시작</h2>
@@ -85,6 +85,6 @@ start().catch(e=>toast(e.message));
 
 const _q=new URLSearchParams(location.search).get('s');if(_q)setTimeout(()=>{const b=document.querySelector('[data-s="'+_q+'"]');b&&b.click()},400);
 </script>
-<p><a href="/">← 실습 홈</a></p>
+<p><a href="index.html">← 실습 홈</a></p>
 </main>
-<script src="/docs/glossary.js"></script><script src="/docs/site.js" data-base="/docs/" data-labhost="self"></script></body></html>
+<script src="../glossary.js"></script><script src="../site.js" data-base="../" data-labhost="self"></script></body></html>

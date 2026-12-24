@@ -229,7 +229,7 @@ onEvent(e):                                         // ad.click / impression 에
 
 <details class="card"><summary>퀴즈 4. 사용자가 맞춤형 광고를 거부했는데, 거부 직전에 발생한 클릭이 지연 도착했습니다. 맞춤형 세그먼트에 반영해도 될까요?</summary><p>반영하지 않는 것이 안전합니다. 이벤트의 동의 스냅샷(허용)과 상태의 최신 동의(거부) 중 더 제한적인 쪽을 따릅니다. 과금·정산처럼 맞춤형이 아닌 경로에는 정책에 따라 반영할 수 있습니다.</p></details>
 <details class="card"><summary>퀴즈 5. 옵트아웃을 Redis 차단 목록에만 반영하면 충분할까요?</summary><p>아닙니다. 광고 서버 노출은 즉시 막히지만 스트림 상태, 세그먼트, 속성 토픽, 레이크, 모델에는 데이터가 남습니다. 철회 이벤트를 발행해 각 소비자가 자기 저장소에서 삭제하고 완료를 기록하는 전파 구조가 필요합니다.</p></details>
-<a class="lablink" data-lab="lab3"><b>🧪 실습 3: 미니 스트림 프로세서 →</b><br>서버에서 지연 이벤트가 섞인 스트림을 재생하며 윈도우 집계가 갱신되는 과정을 실시간으로 봅니다. 워터마크 허용 지연, allowed lateness, side output을 바꿔 정확도·지연 변화를 비교하고, 크래시/복구에서 체크포인트가 이중 집계를 막는 모습도 확인합니다.</a>
+<a class="lablink" data-lab="lab3"><b>🧪 실습 3: 미니 스트림 프로세서 →</b><br>지연 이벤트가 섞인 스트림을 재생하며 윈도우 집계가 갱신되는 과정을 실시간으로 봅니다. 워터마크 허용 지연, allowed lateness, side output을 바꿔 정확도·지연 변화를 비교하고, 크래시/복구에서 체크포인트가 이중 집계를 막는 모습도 확인합니다.</a>
 <p><a href="m2-kafka.html">← 모듈 2</a> · <a href="index.html">홈</a> · <a href="m4-storage.html">모듈 4 →</a></p>
 </main>
 <script src="glossary.js"></script><script src="site.js"></script></body></html>

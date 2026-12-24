@@ -6,17 +6,20 @@
 - `docs/` — 학습 문서 (정적 HTML, 더블클릭으로 열림)
   - `index.html` 홈 · `m1-event-model.html` · `m2-kafka.html` · `m3-stream.html` · `m4-storage.html`(저장소) · `m5-batch.html`(배치·워크플로) · `m6-ads.html`(광고 도메인 심화) · `m7-ops.html`(운영·데이터 품질) · `gcp.html`(GCP 수집·처리 아키텍처) · `tools.html`(도구 사전) · `glossary.html`(용어집)
   - 점선 밑줄 용어에 마우스를 올리면 설명 표시 (`glossary.js` 한 곳에서 관리)
-- `lab/` — 실습 웹서비스 (Node.js, 외부 패키지 없음)
-  - `server.js` 서버 · `kafka.js` 미니 Kafka · `stream.js` 미니 스트림 프로세서 · `events.js` 이벤트 퍼널 · `privacy.js` 개인정보 분리
-  - `storage.js` 저장소 레이아웃(실습 5) · `batch.js` 정산 배치(실습 6) · `ads.js` pacing·빈도·어트리뷰션·IVT(실습 7) · `quality.js` 데이터 품질(실습 8) · `public/` 화면
+- `lab/` — 실습 (외부 패키지 없음)
+  - `core/` 실습 모형 ES 모듈 — 브라우저와 Node가 같은 코드를 씀
+    - `api.js` 라우터(입력 상한 포함) · `kafka.js` 미니 Kafka · `stream.js` 미니 스트림 프로세서 · `events.js` 이벤트 퍼널 · `privacy.js` 개인정보 분리
+    - `storage.js` 저장소 레이아웃(실습 5) · `batch.js` 정산 배치(실습 6) · `ads.js` pacing·빈도·어트리뷰션·IVT(실습 7) · `quality.js` 데이터 품질(실습 8)
+  - `public/` 화면 (`lab.js`의 `api()`가 브라우저 실행 실습은 `core/api.js`를 직접 호출)
+  - `server.js` 로컬 개발 서버 (공개 사이트와 같은 URL 구조)
 
 ## 실습 서비스 실행
 ```
 export PATH="$HOME/.local/node/bin:$PATH"   # 새 터미널은 ~/.zshrc에 이미 등록됨
-cd lab && node server.js                     # http://localhost:3000
+cd lab && node server.js                     # http://localhost:3000 (문서 /, 실습 /lab/)
 PORT=4000 node server.js                     # 포트 변경
 ```
-`/lab1?s=3`, `/lab2?s=crash`, `/lab3?s=4`, `/lab5?s=1..5`, `/lab6?s=A..F`, `/lab7?s=1..5`, `/lab8?s=1..5` 처럼 `?s=시나리오`를 붙이면 시나리오가 자동 실행된다.
+`/lab/lab1.html?s=3`, `/lab/lab2.html?s=crash`, `/lab/lab3.html?s=4`, `/lab/lab5.html?s=1..5`, `/lab/lab6.html?s=A..F`, `/lab/lab7.html?s=1..5`, `/lab/lab8.html?s=1..5` 처럼 `?s=시나리오`를 붙이면 시나리오가 자동 실행된다.
 서버는 127.0.0.1에만 바인딩된다(외부 접근 불가).
 
 ## 용어/도구 추가 방법
@@ -25,4 +28,5 @@ PORT=4000 node server.js                     # 포트 변경
 ## 배포 (GitHub Pages)
 - 공개 주소: https://harry-cong.github.io/de-learning/
 - `main` 브랜치에 푸시하면 `.github/workflows/pages.yml`이 `scripts/build-site.sh`로 `_site/`를 조립해 배포한다.
-- 현재 배포 범위: 학습 문서(`docs/`). 실습은 브라우저 실행 버전으로 옮기는 중이며, 그 전까지는 로컬 서버로 실행한다.
+- 배포 구조: `/` 문서, `/lab/` 실습 화면, `/lab/core/` 실습 모형(브라우저에서 실행). 서버 코드는 배포하지 않는다.
+- 공개 사이트에서 동작하는 실습: 1~3. 실습 4~8은 브라우저 실행으로 옮기는 중이며 그 전까지는 로컬 서버에서 실행한다.

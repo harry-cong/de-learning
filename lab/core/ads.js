@@ -1,6 +1,6 @@
 // 실습 7: 광고 특화 시뮬레이터 — pacing / 빈도 제한 / 어트리뷰션 / 부정 클릭(IVT)
 // 모두 결정적(시드 고정) 계산이며 상태를 갖지 않는다: 요청마다 입력 설정으로 처음부터 시뮬레이션한다.
-const {rng}=require('./rng');
+import {rng} from './rng.js';
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 
 // ── 1. 예산 pacing (하루 = 5분 tick 288개)
@@ -125,4 +125,4 @@ function ivt(b){
   return {rules,total:clicks.length,tp,fp,fn,tn,precision:+(tp/Math.max(1,tp+fp)*100).toFixed(1),recall:+(tp/Math.max(1,tp+fn)*100).toFixed(1),
     blockedBad:Math.round(blockedBad/1e6),blockedGood:Math.round(blockedGood/1e6),kinds,why};
 }
-module.exports={pacing,freqcap,attribution,ivt};
+export {pacing,freqcap,attribution,ivt};

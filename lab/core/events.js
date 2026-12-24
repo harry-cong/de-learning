@@ -1,5 +1,5 @@
 // 실습 1: 광고 이벤트 퍼널 생성기 + 리포트 (독립 집계 vs 조인)
-const {rng}=require('./rng');
+import {rng} from './rng.js';
 const PLACEMENTS=['app_home','feed','search','video'];
 class EventLab{
   generate({n=2000,ctr=3,cvr=10,loss=0,dupPct=0,copyDims=false,seed=7}){
@@ -48,4 +48,4 @@ class EventLab{
     return{rows,unavailable,orphan,billedClicks,trueClicks,rawClicks:d.clicks.length};
   }
 }
-module.exports={EventLab};
+export {EventLab};

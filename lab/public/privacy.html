@@ -1,8 +1,8 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>실습 4 개인정보 분리</title><link rel="stylesheet" href="/docs/style.css"><link rel="stylesheet" href="lab.css">
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>실습 4 개인정보 분리</title><link rel="stylesheet" href="../style.css"><link rel="stylesheet" href="lab.css">
 <style>.on{color:var(--ok);font-weight:600}.off{color:var(--bad);font-weight:600}td button.b{padding:2px 8px;font-size:.78rem}.dm td:first-child{width:45%}.mono{font-family:ui-monospace,monospace;font-size:.8rem}</style></head><body>
 <main data-gloss>
 <h1>🧪 실습 4. 개인정보와 광고 데이터 분리</h1>
-<p class="mut">관련 문서: <a href="/docs/m1-event-model.html">모듈 1 · 8절</a> · <a href="/docs/m2-kafka.html">모듈 2 · 10절</a> · <a href="/docs/m3-stream.html">모듈 3 · 10절</a></p>
+<p class="mut">관련 문서: <a href="../m1-event-model.html">모듈 1 · 8절</a> · <a href="../m2-kafka.html">모듈 2 · 10절</a> · <a href="../m3-stream.html">모듈 3 · 10절</a></p>
 <div class="hint"><b>구성</b> 회원 200명이 있는 <b>A 회원 구역</b>, 수집 게이트웨이·동의 서비스가 있는 <b>B 가명처리 구역</b>, 이벤트·세그먼트·Redis·레이크가 있는 <b>C 광고 구역</b>을 서버에 모형으로 만들었습니다. 설정(가명 키 방식, 필드 allowlist, 동의 판정 규칙 등)을 바꿔 가며 <b>광고 구역에 무엇이 남는지</b>, <b>공격자가 재식별할 수 있는지</b>, <b>철회가 끝까지 반영되는지</b> 확인하세요.<br><span class="mut">단순화: 메모리 모형, 이벤트 즉시 처리(일부만 지연 대기), 법적 판단은 다루지 않음.</span></div>
 
 <div class="svgw"><svg id="zones" viewBox="0 0 900 170"></svg></div>
@@ -138,6 +138,6 @@ document.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{try{$('stor
 const _q=new URLSearchParams(location.search).get('s');
 api('GET','/api/p/state').then(s=>{render(s);if(_q&&SC[_q])setTimeout(()=>document.querySelector('[data-s="'+_q+'"]').click(),300)});
 </script>
-<p><a href="/">← 실습 홈</a></p>
+<p><a href="index.html">← 실습 홈</a></p>
 </main>
-<script src="/docs/glossary.js"></script><script src="/docs/site.js" data-base="/docs/" data-labhost="self"></script></body></html>
+<script src="../glossary.js"></script><script src="../site.js" data-base="../" data-labhost="self"></script></body></html>

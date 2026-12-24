@@ -1,8 +1,8 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>실습 5 저장소 레이아웃</title><link rel="stylesheet" href="/docs/style.css"><link rel="stylesheet" href="lab.css">
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>실습 5 저장소 레이아웃</title><link rel="stylesheet" href="../style.css"><link rel="stylesheet" href="lab.css">
 <style>.bar{height:20px;border-radius:4px;background:var(--pri);min-width:2px}.bars td{vertical-align:middle}.bars td:nth-child(2){width:45%}</style></head><body>
 <main data-gloss>
 <h1>🧪 실습 5. 저장소 레이아웃: 행 vs 컬럼 vs 파티션 vs 정렬</h1>
-<p class="mut">관련 문서: <a href="/docs/m4-storage.html">모듈 4. 저장소</a></p>
+<p class="mut">관련 문서: <a href="../m4-storage.html">모듈 4. 저장소</a></p>
 <div class="hint"><b>구성</b> 14일치 광고 로그 <b>20만 행 × 16열</b>(노출 90%, 클릭 9%, 전환 1%)을 서버가 만들고, 같은 데이터를 네 가지 방식으로 저장했다고 가정합니다. 질의를 고르면 실제 결과와 함께 <b>방식별로 읽어야 하는 바이트·파일·row group 수</b>를 계산합니다.
 <br>① <b>행 저장</b>(OLTP 테이블·CSV처럼 한 행씩) ② <b>컬럼 파일</b>(Parquet 방식, 파티션 없음, 도착 순서) ③ <b>+ dt 파티션</b> ④ <b>+ 파티션 안에서 campaign_id 정렬 + row group min/max 통계 사용</b>.
 <br>한 단계마다 기법 하나씩만 더해서 각 기법의 효과를 따로 볼 수 있게 했습니다.</div>
@@ -86,6 +86,6 @@ document.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{const[o,f,t
 api('GET','/api/st/info').then(i=>{renderInfo(i);$('fpp').value=i.filesPerPart;$('rg').value=i.rgRows;
  const s=new URLSearchParams(location.search).get('s');if(s){const b=document.querySelector('[data-s="'+s+'"]');b&&b.click()}else go()}).catch(e=>toast(e.message));
 </script>
-<p><a href="/">← 실습 홈</a></p>
+<p><a href="index.html">← 실습 홈</a></p>
 </main>
-<script src="/docs/glossary.js"></script><script src="/docs/site.js" data-base="/docs/" data-labhost="self"></script></body></html>
+<script src="../glossary.js"></script><script src="../site.js" data-base="../" data-labhost="self"></script></body></html>

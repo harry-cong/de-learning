@@ -31,7 +31,10 @@
    - 저장소: https://github.com/harry-cong/de-learning (public, 기본 브랜치 main) · 사이트: https://harry-cong.github.io/de-learning/ (HTTPS 강제)
    - 단계: 0 저장소(완료) → 1 문서 배포(완료) → 2a 실습 1~3 브라우저화 → 2b 실습 4~8 브라우저화(privacy의 crypto → Web Crypto) → 3 보안 강화(인라인 스크립트 분리 + `<meta>` CSP, innerHTML·`?s=` 점검, Referrer-Policy) → 4 CI 품질 게이트(링크 검사, 헤드리스 스모크, Dependabot).
    - 배포 구조: `scripts/build-site.sh`가 `_site/` 조립(`/`=docs, 2단계부터 `/lab/`=실습). 워크플로 `.github/workflows/pages.yml`은 액션을 커밋 SHA로 고정, 기본 권한 contents:read, deploy 작업만 pages:write·id-token:write.
-   - 현재 공개 사이트의 실습 링크/상단 "실습 서비스" 버튼은 아직 `http://localhost:3000`을 가리킴(2단계에서 `/lab/`으로 교체).
+   - (2026-12-24, 2a 완료) 모형을 `lab/core/`로 옮겨 ES 모듈화(`lab/package.json` type=module). 라우팅·입력 상한은 `core/api.js` 한 곳(브라우저·서버 공용, 접두어별 지연 로딩). `public/lab.js`의 `api()`는 `IN_BROWSER` 정규식(현재 e|k|s = 실습 1~3)에 맞으면 브라우저에서 직접 실행, 아니면 `/api/*` fetch(공개 사이트에선 JSON이 아니면 "로컬 서버에서 실행" 안내 토스트). 2b에서 정규식에 p|st|b|ad|q 추가하면 됨.
+   - URL 구조 통일: 로컬 서버도 `/`=docs, `/lab/`=public, `/lab/core/`=core (예전 `/docs/…`, `/lab1` 경로 폐기). 실습 페이지 링크는 전부 상대경로, `site.js`는 같은 사이트 `lab/`로 연결(file://로 연 경우만 localhost:3000/lab).
+   - 검증: 정적 서버(`/de-learning/` 하위 경로, API 없음)에서 lab1 s=1..4, lab2 hot/crash/fix/replay, lab3 s=1..4 모두 정상 · lab5는 안내 토스트. 로컬 서버(PORT=3123)에서 실습 1~8 시나리오, 경로 탈출(`..`, `%2e%2e`) 404, 입력 상한 동작 확인.
+   - 3단계 메모: `?s=` 값을 `querySelector('[data-s="'+q+'"]')`에 그대로 넣음 → `CSS.escape` 적용 필요(XSS는 아니고 선택자 오류 수준).
 
 ## 3. 현재 산출물 구조
 ```
@@ -50,7 +53,7 @@ de-learning/
 │   ├─ site.js               상단 내비 + 용어 자동 주석(호버 툴팁) + 실습 링크 처리
 │   └─ style.css             공통 스타일(라이트/다크, SVG 대비 규칙 포함)
 └─ lab/                 실습 웹서비스 (Node, 외부 의존성 0)
-    ├─ server.js        정적 서빙(+ /docs/*) + JSON API, 127.0.0.1 바인딩, PORT 환경변수
+    ├─ server.js        로컬 개발 서버(/ 문서, /lab/ 실습, /lab/core/ 모형, /api/*), 127.0.0.1 바인딩, PORT 환경변수
     ├─ rng.js           시드 난수/해시
     ├─ kafka.js         미니 Kafka(파티션, 컨슈머 그룹, eager/cooperative 리밸런스, 커밋, replay, 과금 원장+dedup)
     ├─ stream.js        미니 스트림 프로세서(tumbling window, 워터마크, allowed lateness, side output, 체크포인트, 크래시 복구, upsert/append 싱크)
@@ -62,7 +65,7 @@ de-learning/
 ### 동작 방식 핵심
 - **용어 호버**: 본문 `<main data-gloss>` 안의 텍스트를 `site.js`가 `glossary.js`의 별칭(a)으로 매칭해 `<span class="term">`으로 감쌈. **h2 섹션마다 용어의 첫 등장만**. 제외 대상: pre/code/svg/a/h1~h3/label/.panel/.kpis/.legend/.log/.member/th/버튼류. 새 용어는 `glossary.js` 배열에 추가만 하면 됨.
 - **문서 → 실습 링크**: `<a class="lablink" data-lab="lab2">` 형태. site.js가 `http://localhost:3000/lab2`로 연결(`data-labhost`로 변경 가능, lab 페이지에서는 `self`).
-- **실습 시나리오 딥링크**: `/lab1?s=1..4`, `/lab2?s=hot|crash|fix|replay`, `/lab3?s=1..4`.
+- **실습 시나리오 딥링크**: `/lab/lab1.html?s=1..4`, `/lab/lab2.html?s=hot|crash|fix|replay`, `/lab/lab3.html?s=1..4` (README 참고).
 - **SVG 다크모드 규칙**: 파스텔 박스 안 글자는 `class="bt"`(고정 #111), 박스 밖 글자는 기본(`var(--fg)`). 새 SVG도 이 규칙 유지.
 - 모든 SVG는 `<div class="svgw">`로 감싸 모바일에서 가로 스크롤(최소폭 640px).
 

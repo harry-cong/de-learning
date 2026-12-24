@@ -1,8 +1,8 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>실습 8 데이터 품질</title><link rel="stylesheet" href="/docs/style.css"><link rel="stylesheet" href="lab.css">
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>실습 8 데이터 품질</title><link rel="stylesheet" href="../style.css"><link rel="stylesheet" href="lab.css">
 <style>.rt td{vertical-align:middle}.rt input[type=number]{width:80px;font:inherit;padding:2px 4px;border:1px solid var(--bd);border-radius:5px;background:var(--bg);color:var(--fg)}</style></head><body>
 <main data-gloss>
 <h1>🧪 실습 8. 데이터 품질 규칙과 스키마 호환성</h1>
-<p class="mut">관련 문서: <a href="/docs/m7-ops.html">모듈 7. 운영과 데이터 품질</a></p>
+<p class="mut">관련 문서: <a href="../m7-ops.html">모듈 7. 운영과 데이터 품질</a></p>
 <div class="hint"><b>구성</b> 광고 이벤트 테이블의 <b>시간별 파티션 10일치</b> 요약 통계(행 수, OS별 행 수, null 비율, 중복 비율, 도착 지연, 비용 중앙값, 허용값 위반 비율)를 만들고, 마지막 3일(72시간)에 아래 장애를 심었습니다. 파이프라인 자체는 한 번도 "실패"하지 않습니다. 잡은 전부 초록색인데 <b>데이터가 틀린</b> 상황입니다. 품질 규칙을 켜고 문턱값을 바꿔 무엇을 잡고, 놓치고, 잘못 울리는지 보세요.
 <br>장애가 아닌 정상 이벤트도 하나 있습니다: <b>12-08 08시 프로모션으로 트래픽 +45%</b>.</div>
 <div class="card warn"><b>이 모형이 단순화한 것</b> 행 단위가 아니라 파티션 요약 통계만 다룹니다. 실제 도구(dbt test, Great Expectations, Soda, Dataplex 품질 검사)도 결국 이런 지표를 SQL로 계산해 문턱값과 비교합니다.</div>
@@ -105,6 +105,6 @@ $('chk').onclick=()=>{const c=CR[$('chg').value],m=$('cmode').value;const need=m
 go().then(()=>{const q=new URLSearchParams(location.search).get('s');if(q){const b=document.querySelector('[data-s="'+q+'"]');b&&b.click()}});
 $('chk').click();
 </script>
-<p><a href="/">← 실습 홈</a></p>
+<p><a href="index.html">← 실습 홈</a></p>
 </main>
-<script src="/docs/glossary.js"></script><script src="/docs/site.js" data-base="/docs/" data-labhost="self"></script></body></html>
+<script src="../glossary.js"></script><script src="../site.js" data-base="../" data-labhost="self"></script></body></html>

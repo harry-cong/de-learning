@@ -1,7 +1,7 @@
 // 실습 6: 정산 배치와 멱등성 · 재시도 · 지연 도착 · 백필 · 대사
 // 7일치 클릭 이벤트가 하루 단위로 "도착"하고, 매일 새벽 스케줄러가 전날(dt) 정산 배치를 실행한다.
 // 단순화: 단일 테이블(정산 원장), 캠페인 8개, 하루 약 2,000 클릭, 오케스트레이터 재시도 1회.
-const {rng}=require('./rng');
+import {rng} from './rng.js';
 const DT=7,CAMPS=8;
 const dtName=d=>'2026-12-'+String(d+1).padStart(2,'0');
 
@@ -96,4 +96,4 @@ function pick(b){const o={};
   if(['append','overwrite','merge'].includes(b.mode))o.mode=b.mode;
   if('dedup' in b)o.dedup=!!b.dedup;if('atomic' in b)o.atomic=!!b.atomic;
   if('rolling' in b)o.rolling=Math.min(3,Math.max(0,+b.rolling||0));if('retries' in b)o.retries=Math.min(3,Math.max(0,+b.retries||0));return o}
-module.exports={BatchLab};
+export {BatchLab};

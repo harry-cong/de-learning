@@ -222,7 +222,7 @@ partition.assignment.strategy=org.apache.kafka.clients.consumer.CooperativeStick
 <details class="card"><summary>퀴즈 3. 같은 사용자의 클릭을 순서대로 처리해야 한다면 키는?</summary><p><code>ad_key</code>로 키를 잡습니다. 같은 사용자의 이벤트는 같은 파티션 → 같은 컨슈머가 순서대로 처리합니다. 단, 사용자 분포가 쏠리면(봇 1개가 폭주) 핫 파티션이 생길 수 있어 모니터링이 필요합니다.</p></details>
 
 <details class="card"><summary>퀴즈 4. 실수로 원본 ADID가 담긴 이벤트가 ad.click 토픽에 3일간 들어갔습니다. 어떻게 해야 하나요?</summary><p>① 수집 게이트웨이 수정으로 유입을 즉시 차단 ② 영향 범위 파악: 토픽뿐 아니라 그 기간 동안 읽어 간 모든 컨슈머의 저장소(레이크, OLAP, 캐시, 백업) ③ 하류 저장소에서 해당 필드 삭제/재처리 ④ 토픽은 개별 삭제가 어려우므로 retention 만료를 기다리거나, 정상 데이터를 새 토픽으로 재발행 후 기존 토픽 삭제 ⑤ 개인정보보호책임자에게 보고하고 사고 대응 절차를 따릅니다. 이런 비용 때문에 "들어가기 전에 막기"가 원칙입니다.</p></details>
-<a class="lablink" data-lab="lab2"><b>🧪 실습 2: 미니 Kafka 체험 →</b><br>서버에 구현된 미니 Kafka에 키를 달아 produce하고, 컨슈머를 추가/제거하며 리밸런스를 보고, 커밋 전 크래시로 <b>중복 처리</b>를 재현한 뒤 dedup으로 해결해 봅니다. offset 되돌리기(replay)도 직접 해 보세요.</a>
+<a class="lablink" data-lab="lab2"><b>🧪 실습 2: 미니 Kafka 체험 →</b><br>실습 페이지에 구현된 미니 Kafka에 키를 달아 produce하고, 컨슈머를 추가/제거하며 리밸런스를 보고, 커밋 전 크래시로 <b>중복 처리</b>를 재현한 뒤 dedup으로 해결해 봅니다. offset 되돌리기(replay)도 직접 해 보세요.</a>
 <p><a href="m1-event-model.html">← 모듈 1</a> · <a href="m3-stream.html">다음: 모듈 3. 스트림 처리 →</a></p>
 </main>
 <script src="glossary.js"></script><script src="site.js"></script></body></html>

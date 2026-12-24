@@ -1,5 +1,5 @@
 // 학습용 미니 스트림 프로세서: 1분 tumbling window 클릭 집계 + 워터마크 + allowed lateness + side output + 체크포인트
-const {rng}=require('./rng');
+import {rng} from './rng.js';
 const WIN=60;
 
 function deep(o){return JSON.parse(JSON.stringify(o))}
@@ -73,4 +73,4 @@ class StreamRun{
     };
   }
 }
-module.exports={StreamRun};
+export {StreamRun};
