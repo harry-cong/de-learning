@@ -1,0 +1,13 @@
+# GitHub Actions 버전 업데이트를 PR로 받는다(SHA 고정 + 버전 주석도 함께 갱신됨).
+# PR은 pages.yml의 검사(문법·보안 규칙·단위·링크·스모크)를 통과해야 병합할 수 있다. 병합은 사람이 한다.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"

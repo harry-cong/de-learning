@@ -1,9 +1,12 @@
-# 학습 문서를 GitHub Pages로 배포한다.
+# 검사 → 빌드 → GitHub Pages 배포.
+# - main 푸시: 검사를 모두 통과해야 배포. PR(예: Dependabot): 검사만 하고 배포하지 않음.
 # - 액션은 커밋 SHA로 고정(태그 변조 방지), 권한은 작업별 최소 권한.
 name: Deploy to GitHub Pages
 
 on:
   push:
+    branches: [main]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 
@@ -11,32 +14,43 @@ permissions:
   contents: read
 
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Tool versions
+        run: node --version && google-chrome --version
       - name: Check JS syntax
-        run: for f in lab/*.js lab/core/*.js lab/public/*.js docs/*.js; do node --check "$f"; done
+        run: for f in lab/*.js lab/core/*.js lab/public/*.js docs/*.js scripts/*.mjs; do node --check "$f"; done
       - name: Security rules (CSP, no inline scripts)
         run: node scripts/check-html.mjs
       - name: Unit tests
         run: node --test lab/test/*.test.js
       - name: Build site
         run: ./scripts/build-site.sh
-      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+      - name: Internal links
+        run: node scripts/check-links.mjs
+      - name: Smoke test (headless Chrome)
+        run: node scripts/smoke.mjs
+      - if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: _site
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       pages: write
       id-token: write

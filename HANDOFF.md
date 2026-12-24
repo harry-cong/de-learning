@@ -42,6 +42,7 @@
    - innerHTML 점검 결론: 자유 텍스트 입력이 없음(number 25·checkbox 18·select 31, 용어집 검색어는 화면에 다시 쓰지 않음) → 렌더 값은 모형이 만든 데이터뿐. 그래도 CSP가 주입 스크립트 실행을 막는 2차 방어.
    - 검증: 헤드리스 Chrome `--enable-logging=stderr`로 콘솔 수집(일부러 넣은 인라인 스크립트가 차단·기록되는 것 먼저 확인) → 문서 12페이지 + 실습 시나리오 10개 + 조작된 `?s=`(`__proto__`, 선택자 주입) 모두 콘솔 오류 0. file://로 연 문서도 정상.
    - 한계: Pages는 헤더 설정 불가 → frame-ancestors 미적용(README에 기록).
+   - (2026-12-24, 4단계) CI 품질 게이트: `scripts/check-links.mjs`(_site 기준 href/src/import/css url/data-lab + #앵커 + 문서의 `?s=` 딥링크가 실습 버튼으로 존재하는지), `scripts/smoke.mjs`(내장 정적 서버로 /de-learning/ 하위 경로 재현 → Chrome `--dump-dom` + `--enable-logging=stderr`, 53케이스: 콘솔 메시지 0건·오류 토스트 없음·기대 문구). 둘 다 일부러 망가뜨려 탐지 확인(링크 4종, 인라인 스크립트·모듈 export 파손). PR 트리거 추가(배포 없음), Dependabot(github-actions, 매주, 그룹). 스모크 기대 문구는 DOM 원문 기준이라 숫자가 `<b>`로 감싸이면 정규식으로 써야 함.
 
 ## 3. 현재 산출물 구조
 ```

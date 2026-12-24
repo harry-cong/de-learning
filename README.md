@@ -30,7 +30,11 @@ PORT=4000 node server.js                     # 포트 변경
 - `main` 브랜치에 푸시하면 `.github/workflows/pages.yml`이 `scripts/build-site.sh`로 `_site/`를 조립해 배포한다.
 - 배포 구조: `/` 문서, `/lab/` 실습 화면, `/lab/core/` 실습 모형(브라우저에서 실행). 서버 코드는 배포하지 않는다.
 - 실습 1~8 모두 브라우저 안에서 실행된다(방문자별 상태 분리, 서버로 보내는 데이터 없음).
-- CI: JS 문법 검사 + 보안 규칙 검사(`scripts/check-html.mjs`) + 단위 테스트를 통과해야 배포된다.
+- CI(`.github/workflows/pages.yml`): 아래를 모두 통과해야 배포된다. PR에서는 검사만 하고 배포하지 않는다.
+  1. JS 문법 검사 · 2. 보안 규칙 `node scripts/check-html.mjs` · 3. 단위 테스트 `node --test lab/test/*.test.js`
+  4. 빌드 `./scripts/build-site.sh` · 5. 내부 링크 `node scripts/check-links.mjs` · 6. 스모크 `node scripts/smoke.mjs`(헤드리스 Chrome으로 문서 12쪽 + 실습 시나리오 실행, 콘솔 오류 0건·기대 결과 확인)
+  - 로컬에서도 같은 명령으로 실행 가능(모두 외부 패키지 없음). 스모크는 `CHROME=/경로/chrome`으로 Chrome 지정.
+- Dependabot이 매주 GitHub Actions 업데이트 PR을 만든다(위 검사를 거친 뒤 사람이 병합).
 
 ## 보안 정책
 - 서버 코드 없음(정적 파일만 배포), 외부 CDN·라이브러리·폰트 없음, 실습 데이터는 브라우저 탭 밖으로 나가지 않음.
