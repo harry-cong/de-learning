@@ -42,3 +42,4 @@ PORT=4000 node server.js                     # 포트 변경
   - 인라인 `<script>`·`on*=` 속성 금지 → 페이지 스크립트는 `<페이지>.page.js`로 분리. 새 페이지도 같은 규칙(어기면 CI 실패).
   - `style-src 'unsafe-inline'`은 의도적 허용(스타일 속성이 많음). 스크립트 실행은 막히므로 위험이 낮다고 판단.
 - 한계: GitHub Pages는 응답 헤더를 바꿀 수 없어 `frame-ancestors`(클릭재킹 방지)·HSTS 세부 설정은 적용 불가. 상태를 바꾸는 서버 동작이 없어 영향은 작다. 필요해지면 헤더를 지원하는 호스팅(Cloudflare Pages 등)으로 이전.
+- 저장소 보호: `main` 삭제·강제 푸시 금지(ruleset), Actions 토큰 기본 읽기 전용, secret scanning·push protection, Dependabot 취약점 알림, CodeQL 코드 스캔.

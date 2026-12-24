@@ -43,6 +43,8 @@
    - 검증: 헤드리스 Chrome `--enable-logging=stderr`로 콘솔 수집(일부러 넣은 인라인 스크립트가 차단·기록되는 것 먼저 확인) → 문서 12페이지 + 실습 시나리오 10개 + 조작된 `?s=`(`__proto__`, 선택자 주입) 모두 콘솔 오류 0. file://로 연 문서도 정상.
    - 한계: Pages는 헤더 설정 불가 → frame-ancestors 미적용(README에 기록).
    - (2026-12-24, 4단계) CI 품질 게이트: `scripts/check-links.mjs`(_site 기준 href/src/import/css url/data-lab + #앵커 + 문서의 `?s=` 딥링크가 실습 버튼으로 존재하는지), `scripts/smoke.mjs`(내장 정적 서버로 /de-learning/ 하위 경로 재현 → Chrome `--dump-dom` + `--enable-logging=stderr`, 53케이스: 콘솔 메시지 0건·오류 토스트 없음·기대 문구). 둘 다 일부러 망가뜨려 탐지 확인(링크 4종, 인라인 스크립트·모듈 export 파손). PR 트리거 추가(배포 없음), Dependabot(github-actions, 매주, 그룹). 스모크 기대 문구는 DOM 원문 기준이라 숫자가 `<b>`로 감싸이면 정규식으로 써야 함.
+   - 저장소 설정(2026-12-24): ruleset `protect-main`(기본 브랜치 삭제·강제 푸시 금지, 일반 푸시는 허용 — 필수 상태 검사는 직접 푸시를 막으므로 넣지 않음, 배포는 CI가 막음), Actions 기본 토큰 read·PR 승인 불가, Dependabot 취약점 알림, secret scanning·push protection(원래 켜져 있었음), CodeQL 기본 설정(javascript·actions, 첫 스캔 경보 0건).
+   - 5단계 이후 후보(사용자 미승인): 툴팁 실제 마우스 동작 수동 확인, 헤더가 필요하면 Cloudflare Pages 이전 검토, tools.html·gcp.html ↔ 모듈 4~7 교차 링크, 모듈 4~7 별도 검수.
 
 ## 3. 현재 산출물 구조
 ```
